@@ -1,0 +1,243 @@
+---
+import Duzen from '../../../layouts/Duzen.astro';
+import Aski from '../../../components/Aski.astro';
+import Alan from '../../../components/Alan.astro';
+import Durum from '../../../components/Durum.astro';
+import FormHatasi from '../../../components/FormHatasi.astro';
+import FotoGaleri from '../../../components/FotoGaleri.astro';
+import FotoSec from '../../../components/FotoSec.astro';
+import Ikon from '../../../components/Ikon.astro';
+import TalepBilgisi from '../../../components/TalepBilgisi.astro';
+import Yildiz from '../../../components/Yildiz.astro';
+import YildizSec from '../../../components/YildizSec.astro';
+import { tek } from '../../../lib/db.ts';
+import { formIsle, kimlik } from '../../../lib/form.ts';
+import { FOTO_TURLERI, dosyalar, fotoSayisi, fotoSil, fotoTuruMu, hazirla, kaydet, talepFotolari } from '../../../lib/foto.ts';
+import { KullaniciHatasi } from '../../../lib/hata.ts';
+import { HIZMETLER, KURAL, TEKLIF_DURUMLARI } from '../../../lib/ortak.ts';
+import { isiTamamla, komisyonBinde, odemeGetir, profilGetir, puanVer, talepGetir, teklifGeriCek, teklifVer, verdigimPuan } from '../../../lib/pazar.ts';
+import { komisyonHesapla, kurusOku, tlYaz } from '../../../lib/para.ts';
+import { alanHatasi } from '../../../lib/yardimci.ts';
+import { metindenAn, tarihYaz } from '../../../lib/zaman.ts';
+
+const k = Astro.locals.kullanici!;
+const id = (() => { try { return kimlik(Astro.params.id); } catch { return 0; } })();
+const t0 = id ? talepGetir(id) : undefined;
+// Görme yetkisi: kendi işi, teklif verdiği talep ya da bölgesindeki açık talep.
+const benimTeklifim = t0 ? tek<{ id: number; tutar: number; mesaj: string; durum: keyof typeof TEKLIF_DURUMLARI }>('SELECT id, tutar, mesaj, durum FROM teklifler WHERE talep_id = ? AND temizlikci_id = ?', t0.id, k.id) : undefined;
+const bolgemde = t0 ? Boolean(tek('SELECT 1 FROM temizlikci_ilceleri WHERE kullanici_id = ? AND ilce_id = ?', k.id, t0.ilce_id)) : false;
+if (!t0 || !(t0.temizlikci_id === k.id || benimTeklifim || (t0.durum === 'acik' && bolgemde))) return new Response(null, { status: 404 });
+const yol = `/temizlikci/talep/${t0.id}`;
+
+const sonuc = await formIsle(Astro, async (f) => {
+  switch (f.metin('islem')) {
+    case 'teklif': {
+      const tutar = kurusOku(f.metin('tutar', 20));
+      if (tutar === null) throw new KullaniciHatasi('Tutarı rakamla yaz (ör. 1.400).', 'tutar');
+      teklifVer(k.id, t0.id, tutar, f.metin('mesaj', 500));
+      return { git: yol, mesaj: benimTeklifim?.durum === 'bekliyor' ? 'Teklifin güncellendi.' : 'Teklifin müşteriye iletildi.' };
+    }
+    case 'geri_cek':
+      teklifGeriCek(k.id, t0.id);
+      return { git: yol, mesaj: 'Teklifini geri çektin.', tur: 'bilgi' };
+    case 'foto': {
+      if (t0.temizlikci_id !== k.id || !['atandi', 'tamamlandi'].includes(t0.durum)) throw new KullaniciHatasi('Fotoğraflar iş sürerken eklenebilir.');
+      const tur = f.metin('tur');
+      if (!fotoTuruMu(tur) || (tur !== 'once' && tur !== 'sonra')) throw new KullaniciHatasi('Önce mi sonra mı, seç.', 'foto');
+      const liste = dosyalar(f.veri, 'foto');
+      if (liste.length === 0) throw new KullaniciHatasi('Eklemek için en az bir fotoğraf seç.', 'foto');
+      kaydet(t0.id, k.id, tur, await hazirla(liste, tur, fotoSayisi(t0.id, tur)));
+      return { git: `${yol}#fotograflar`, mesaj: `${liste.length} fotoğraf eklendi.` };
+    }
+    case 'foto-sil':
+      fotoSil(k.id, kimlik(f.metin('foto')));
+      return { git: `${yol}#fotograflar`, mesaj: 'Fotoğraf silindi.', tur: 'bilgi' };
+    case 'tamamla': {
+      const sonra = await hazirla(dosyalar(f.veri, 'foto'), 'sonra', fotoSayisi(t0.id, 'sonra'));
+      isiTamamla(k.id, t0.id);
+      kaydet(t0.id, k.id, 'sonra', sonra);
+      return { git: yol, mesaj: 'Eline sağlık! Müşteri onayladığında ödemen hesabına geçecek.' };
+    }
+    case 'puan':
+      puanVer(k.id, t0.id, { puan: f.sayi('puan'), yorum: f.metin('yorum', 600) });
+      return { git: yol, mesaj: 'Müşteri değerlendirmen kaydedildi.' };
+    default:
+      throw new KullaniciHatasi('Bilinmeyen işlem.');
+  }
+});
+if (sonuc instanceof Response) return sonuc;
+
+const t = t0;
+const benim = t.temizlikci_id === k.id;
+const adresGoster = benim && t.durum !== 'iptal';
+const musteri = benim ? tek<{ ad: string }>('SELECT ad FROM kullanicilar WHERE id = ?', t.musteri_id) : undefined;
+const fotolar = benim ? talepFotolari(t.id) : [];
+const fotoEklenebilir = benim && (t.durum === 'atandi' || t.durum === 'tamamlandi');
+const mesajYolu = `/mesajlar/ac?kisi=${t.musteri_id}&talep=${t.id}`;
+const odeme = benim ? odemeGetir(t.id) : undefined;
+const profil = profilGetir(k.id)!;
+const onerilen = profil.saat_ucreti * t.sure_saat;
+const binde = komisyonBinde();
+const tamamlanabilir = benim && t.durum === 'atandi' && Date.now() >= metindenAn(t.baslangic)!.getTime() + KURAL.bitirmePayDk * 60_000;
+const puanim = benim && t.durum === 'onaylandi' ? verdigimPuan(k.id, t.id) : undefined;
+const e = sonuc?.eski;
+const tutarDegeri = e?.tutar ?? (benimTeklifim ? String(benimTeklifim.tutar / 100).replace('.', ',') : onerilen ? String(onerilen / 100).replace('.', ',') : '');
+---
+<Duzen baslik={`${HIZMETLER[t.hizmet].ad} · ${t.ilce}`}>
+  <a class="geri-bag" href={benim ? '/temizlikci?sekme=isler' : '/temizlikci'}><Ikon ad="geri" boyut={18} /> {benim ? 'İşlerim' : 'İş panosu'}</a>
+  <div class="bolum-baslik">
+    <div class="yigin">
+      <div class="satir">
+        <h1>{HIZMETLER[t.hizmet].ad}</h1>
+        {t.plan_id && <span class="etiket-rozet"><Ikon ad="tekrar" boyut={14} /> Düzenli</span>}
+        {t.anlik === 1 && <span class="etiket-rozet"><Ikon ad="simsek" boyut={14} /> Anında</span>}
+      </div>
+      <p class="soluk">{tarihYaz(t.baslangic)} · {t.ilce}, {t.il}</p>
+    </div>
+    {benim ? <Durum durum={t.durum} gorunum="temizlikci" /> : benimTeklifim ? <span class="rozet sari">{TEKLIF_DURUMLARI[benimTeklifim.durum]}</span> : null}
+  </div>
+  <FormHatasi sonuc={sonuc} alanlar={['tutar']} />
+
+  <div class="iki-sutun">
+    <div class="yigin-buyuk">
+      {/* Teklif ver / güncelle */}
+      {t.durum === 'acik' && profil.onay === 'onayli' && (!benimTeklifim || benimTeklifim.durum === 'bekliyor' || benimTeklifim.durum === 'geri_cekildi') && (
+        <section class="kart yigin">
+          <h2>{benimTeklifim?.durum === 'bekliyor' ? 'Teklifini güncelle' : 'Teklif ver'}</h2>
+          <form method="post" class="yigin" id="teklif-formu" data-binde={binde}>
+            <input type="hidden" name="islem" value="teklif" />
+            <Alan ad="tutar" etiket="Toplam tutar (TL)" ipucu={onerilen ? `Saat ücretinle ${t.sure_saat} saat: ${tlYaz(onerilen)}` : undefined} hata={alanHatasi(sonuc, 'tutar')}>
+              <input id="tutar" name="tutar" inputmode="decimal" required value={tutarDegeri} aria-invalid={alanHatasi(sonuc, 'tutar') ? 'true' : undefined} />
+            </Alan>
+            <p class="kucuk net" aria-live="polite">Platform payı %{(binde / 10).toLocaleString('tr-TR')} düşülünce eline geçecek: <strong id="net-tutar">{tlYaz(komisyonHesapla(kurusOku(tutarDegeri) ?? 0, binde).net)}</strong></p>
+            <Alan ad="mesaj" etiket="Müşteriye notun (isteğe bağlı)" ipucu="Malzeme getirip getirmeyeceğin, varış saatin gibi.">
+              <textarea id="mesaj" name="mesaj" maxlength="500" rows="3">{e?.mesaj ?? benimTeklifim?.mesaj ?? ''}</textarea>
+            </Alan>
+            <button class="dugme" type="submit">{benimTeklifim?.durum === 'bekliyor' ? 'Teklifi güncelle' : 'Teklifi gönder'}</button>
+          </form>
+          {benimTeklifim?.durum === 'bekliyor' && (
+            <div class="satir ara">
+              <a class="dugme ikincil kucuk" href={mesajYolu}><Ikon ad="mesaj" boyut={16} /> Müşteriye soru sor</a>
+              <form method="post">
+                <input type="hidden" name="islem" value="geri_cek" />
+                <button class="bag kucuk" type="submit">Teklifimi geri çek</button>
+              </form>
+            </div>
+          )}
+        </section>
+      )}
+
+      {benimTeklifim && !benim && t.durum !== 'acik' && (
+        <section class="kart yigin">
+          <h2>Bu talep kapandı</h2>
+          <p class="soluk">Müşteri başka bir teklifi seçti ya da talebi iptal etti. Teklifin: {tlYaz(benimTeklifim.tutar)}.</p>
+        </section>
+      )}
+
+      {benim && musteri && (
+        <section class="kart yigin">
+          <h2>Müşterin: {musteri.ad}</h2>
+          {t.durum !== 'iptal' && <a class="dugme ikincil" href={mesajYolu}><Ikon ad="mesaj" boyut={18} /> {musteri.ad.split(' ')[0]} ile yazış</a>}
+          {odeme && (
+            <div class:list={['kutu', odeme.durum === 'serbest' ? 'basari' : odeme.durum === 'iade' ? 'hata' : 'bilgi']}>
+              <Ikon ad="para" />
+              <div>
+                {odeme.durum === 'emanette' && <><strong>{tlYaz(odeme.temizlikci_net)}</strong> kazancın emanette. Müşteri onaylayınca hesabına geçer.</>}
+                {odeme.durum === 'serbest' && <><strong>{tlYaz(odeme.temizlikci_net)}</strong> hesabına geçti.</>}
+                {odeme.durum === 'iade' && odeme.iptal_ucreti > 0 && <>İş son anda iptal edildi. Geç iptal ücretinden payın <strong>{tlYaz(odeme.temizlikci_net)}</strong> hesabına geçti.</>}
+                {odeme.durum === 'iade' && odeme.iptal_ucreti === 0 && <>Bu işin ödemesi müşteriye iade edildi.</>}
+                <span class="soluk kucuk"> Tutar {tlYaz(odeme.tutar)}, platform payı {tlYaz(odeme.komisyon)}.</span>
+              </div>
+            </div>
+          )}
+          {t.durum === 'atandi' && (
+            tamamlanabilir ? (
+              <form method="post" class="yigin tamamla" enctype="multipart/form-data">
+                <input type="hidden" name="islem" value="tamamla" />
+                <FotoSec etiket="İşten sonraki hâli" enCok={FOTO_TURLERI.sonra.enCok - fotolar.filter((x) => x.tur === 'sonra').length} ipucu="Müşteri onaylamadan önce görür; olası bir anlaşmazlıkta seni korur." hata={sonuc?.eski.islem === 'tamamla' ? alanHatasi(sonuc, 'foto') : null} />
+                <button class="dugme yesil" type="submit"><Ikon ad="onay" boyut={18} /> İşi tamamladım</button>
+              </form>
+            ) : (
+              <p class="soluk kucuk">İş başladıktan sonra burada “İşi tamamladım” düğmesi açılacak.</p>
+            )
+          )}
+          {t.durum === 'sorunlu' && <div class="kutu dikkat"><Ikon ad="uyari" /><div><strong>Müşteri bir sorun bildirdi.</strong> Ekibimiz seninle de iletişime geçecek. Ödeme karar verilene kadar emanette.</div></div>}
+        </section>
+      )}
+
+      {fotoEklenebilir && (
+        <section class="kart yigin" id="fotograflar">
+          <h2>Önce / sonra fotoğrafları</h2>
+          <p class="soluk kucuk">Eve girdiğinde birkaç “önce”, bitirince birkaç “sonra” fotoğrafı çek. Fotoğraflar yalnız müşteriye ve Pırıl ekibine görünür, konum bilgisi silinir.</p>
+          <form method="post" class="yigin" enctype="multipart/form-data">
+            <input type="hidden" name="islem" value="foto" />
+            <fieldset class="secim iki">
+              <legend class="gizli">Fotoğraf türü</legend>
+              <label><input type="radio" name="tur" value="once" required checked={(sonuc?.eski.tur ?? (t.durum === 'atandi' ? 'once' : 'sonra')) === 'once'} /><strong>Önce</strong></label>
+              <label><input type="radio" name="tur" value="sonra" required checked={(sonuc?.eski.tur ?? (t.durum === 'atandi' ? 'once' : 'sonra')) === 'sonra'} /><strong>Sonra</strong></label>
+            </fieldset>
+            <FotoSec etiket="Fotoğraflar" enCok={FOTO_TURLERI.once.enCok} hata={sonuc?.eski.islem === 'foto' ? alanHatasi(sonuc, 'foto') : null} />
+            <button class="dugme ikincil" type="submit"><Ikon ad="kamera" boyut={18} /> Fotoğrafları yükle</button>
+          </form>
+          <FotoGaleri fotolar={fotolar} silinebilir={k.id} baslik="Yüklenenler" />
+        </section>
+      )}
+      {benim && !fotoEklenebilir && <FotoGaleri fotolar={fotolar} baslik="İşin fotoğrafları" />}
+
+      {benim && t.durum === 'onaylandi' && (
+        <section class="kart yigin">
+          {puanim ? (
+            <><h2>Müşteri değerlendirmen</h2><Yildiz ortalama={puanim.puan} />{puanim.yorum && <p>{puanim.yorum}</p>}</>
+          ) : (
+            <>
+              <h2>Müşterini değerlendir</h2>
+              <p class="soluk kucuk">Bu puanı yalnız temizlikçiler ve ekibimiz görür; zor müşterileri birlikte fark etmemizi sağlar.</p>
+              <form method="post" class="yigin">
+                <input type="hidden" name="islem" value="puan" />
+                <YildizSec ad="puan" etiket="Genel" />
+                <label for="yorum" class="kucuk"><strong>Not</strong> <span class="soluk">(isteğe bağlı)</span></label>
+                <textarea id="yorum" name="yorum" maxlength="600"></textarea>
+                <button class="dugme" type="submit">Gönder</button>
+              </form>
+            </>
+          )}
+        </section>
+      )}
+    </div>
+
+    <aside>
+      <Aski hizmet={t.hizmet} temiz={t.durum === 'onaylandi'}>
+        <Durum slot="durum" durum={t.durum} gorunum="temizlikci" />
+        <TalepBilgisi talep={t} adresGoster={adresGoster} />
+        <span slot="arka">{tarihYaz(t.baslangic, true)}</span>
+      </Aski>
+    </aside>
+  </div>
+</Duzen>
+<script>
+  // Teklif tutarı yazılırken eline geçecek net tutarı göster (sunucudaki hesapla aynı: kuruş aşağı yuvarlanır).
+  const form = document.getElementById('teklif-formu');
+  const girdi = document.getElementById('tutar') as HTMLInputElement | null;
+  const net = document.getElementById('net-tutar');
+  const binde = Number(form?.dataset.binde ?? 150);
+  const tam = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 0 });
+  const kurusla = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const tl = { format: (x: number) => (Math.round(x * 100) % 100 === 0 ? tam : kurusla).format(x) };
+  girdi?.addEventListener('input', () => {
+    const m = girdi.value.trim().replace(/\s|₺|TL/gi, '');
+    const ok = /^\d{1,3}(\.\d{3})*(,\d{1,2})?$|^\d+(,\d{1,2})?$/.test(m);
+    if (!net) return;
+    if (!ok) { net.textContent = '—'; return; }
+    const [tam, kesir = ''] = m.replaceAll('.', '').split(',');
+    const kurus = Number(tam) * 100 + Number(kesir.padEnd(2, '0'));
+    net.textContent = tl.format((kurus - Math.floor((kurus * binde) / 1000)) / 100);
+  });
+</script>
+<style>
+  .net { color: var(--yazi-soluk); margin-top: -8px; }
+  .net strong { color: var(--yesil); }
+  .secim.iki { grid-template-columns: repeat(2, minmax(0, 1fr)); border: 0; padding: 0; margin: 0; }
+  .etiket-rozet { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; background: var(--yesil-zemin); color: var(--yesil); font-weight: 800; font-size: 0.8125rem; }
+  aside { position: sticky; top: 104px; }
+  @media (max-width: 899px) { aside { position: static; order: -1; } }
+</style>

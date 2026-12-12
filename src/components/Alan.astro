@@ -1,0 +1,13 @@
+---
+// Etiket + girdi + ipucu + hata satırı. Hata bu alana aitse girdi aria-invalid olur ve hata metni bağlanır.
+interface Props { ad: string; etiket: string; ipucu?: string; hata?: string | null; class?: string }
+const { ad, etiket, ipucu, hata, class: sinif } = Astro.props;
+const hataId = `${ad}-hata`;
+const ipucuId = `${ad}-ipucu`;
+---
+<div class:list={['alan', sinif]} data-alan={ad} data-hata-id={hata ? hataId : undefined} data-ipucu-id={ipucu ? ipucuId : undefined}>
+  <label for={ad}>{etiket}</label>
+  <slot />
+  {ipucu && <span class="ipucu" id={ipucuId}>{ipucu}</span>}
+  {hata && <span class="alan-hata" id={hataId}>{hata}</span>}
+</div>

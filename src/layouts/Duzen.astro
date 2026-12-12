@@ -1,0 +1,177 @@
+---
+import '../styles/temel.css';
+import Ikon from '../components/Ikon.astro';
+import { bildirimAl } from '../lib/form.ts';
+import { okunmamisBildirim } from '../lib/bildirim.ts';
+import { okunmamisMesaj } from '../lib/sohbet.ts';
+import { tek } from '../lib/db.ts';
+import type { IkonAdi } from '../lib/ikonlar.ts';
+
+interface Props { baslik: string; aciklama?: string }
+const { baslik, aciklama = 'Pırıl: evini ya da ofisini temizletmek isteyenlerle güvenilir temizlikçileri buluşturan pazar yeri.' } = Astro.props;
+const k = Astro.locals.kullanici;
+const bildirim = bildirimAl(Astro.cookies);
+const yol = Astro.url.pathname;
+
+// alt: telefonda alttaki sekme çubuğunda görünür (en çok 5). Diğerleri "Menü" içinde.
+type Oge = { href: string; ad: string; ikon: IkonAdi; alt?: boolean; sayac?: number };
+const MENULER: Record<string, Oge[]> = {
+  musteri: [
+    { href: '/musteri', ad: 'Taleplerim', ikon: 'aski', alt: true },
+    { href: '/musteri/talep/yeni', ad: 'Yeni talep', ikon: 'arti', alt: true },
+    { href: '/musteri/planlar', ad: 'Düzenli', ikon: 'tekrar', alt: true },
+    { href: '/mesajlar', ad: 'Mesajlar', ikon: 'mesaj', alt: true },
+    { href: '/hesap', ad: 'Hesabım', ikon: 'kullanici', alt: true },
+  ],
+  temizlikci: [
+    { href: '/temizlikci', ad: 'İş panosu', ikon: 'liste', alt: true },
+    { href: '/temizlikci/takvim', ad: 'Takvim', ikon: 'takvim', alt: true },
+    { href: '/temizlikci/planlar', ad: 'Düzenli', ikon: 'tekrar' },
+    { href: '/temizlikci/kazanc', ad: 'Kazanç', ikon: 'para', alt: true },
+    { href: '/mesajlar', ad: 'Mesajlar', ikon: 'mesaj', alt: true },
+    { href: '/temizlikci/profil', ad: 'Profilim', ikon: 'kalkan', alt: true },
+    { href: '/hesap', ad: 'Hesabım', ikon: 'kullanici' },
+  ],
+  yonetici: [
+    { href: '/yonetim', ad: 'Özet', ikon: 'kasa', alt: true },
+    { href: '/yonetim/temizlikciler', ad: 'Temizlikçiler', ikon: 'kalkan', alt: true },
+    { href: '/yonetim/talepler', ad: 'Talepler', ikon: 'aski', alt: true },
+    { href: '/yonetim/sohbetler', ad: 'Sohbetler', ikon: 'mesaj', alt: true },
+    { href: '/yonetim/aktarimlar', ad: 'Aktarımlar', ikon: 'banka', alt: true },
+    { href: '/yonetim/musteriler', ad: 'Müşteriler', ikon: 'kullanici' },
+    { href: '/yonetim/ayarlar', ad: 'Ayarlar', ikon: 'ayar' },
+    { href: '/hesap', ad: 'Hesabım', ikon: 'kullanici' },
+  ],
+};
+const zil = k ? okunmamisBildirim(k.id) : 0;
+const mesajSayisi = k && k.rol !== 'yonetici' ? okunmamisMesaj(k.id, k.rol) : 0;
+const isaretli = k?.rol === 'yonetici' ? tek<{ n: number }>('SELECT COUNT(*) AS n FROM sohbetler WHERE isaretli = 1')!.n : 0;
+const menu = (k ? MENULER[k.rol] : []).map((m) => ({ ...m, sayac: m.href === '/mesajlar' ? mesajSayisi : m.href === '/yonetim/sohbetler' ? isaretli : 0 }));
+const altMenu = menu.filter((m) => m.alt);
+const etkin = (href: string) => (href === yol || (href !== '/musteri' && href !== '/temizlikci' && href !== '/yonetim' && yol.startsWith(href + '/')) ? 'page' : undefined);
+const anaSayfa = k ? (k.rol === 'musteri' ? '/musteri' : k.rol === 'temizlikci' ? '/temizlikci' : '/yonetim') : '/';
+const bildirimIkon: Record<string, IkonAdi> = { basari: 'onay', bilgi: 'aski', hata: 'uyari' };
+---
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={aciklama} />
+    <meta name="theme-color" content="#f5f4ee" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#121918" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>{baslik === 'Pırıl' ? 'Pırıl · Temizlikçini bul, kapına assın' : `${baslik} · Pırıl`}</title>
+  </head>
+  <body class:list={{ girisli: k }}>
+    <a class="gizli atla" href="#icerik">İçeriğe geç</a>
+    <header class="ust">
+      <div class="sayfa">
+        <a class="logo" href={anaSayfa}>
+          <svg class="logo-aski" viewBox="0 0 26 34" aria-hidden="true">
+            <path d="M13 1.5a5 5 0 0 0-5 5c0 1.8 1 3.4 2.4 4.3L3 15.5V32.5h20V15.5l-7.4-4.7A5 5 0 0 0 13 1.5Z" fill="var(--vurgu)" stroke="var(--yazi)" stroke-width="2" stroke-linejoin="round" />
+            <circle cx="13" cy="6.5" r="2.2" fill="var(--yuzey)" stroke="var(--yazi)" stroke-width="1.6" />
+            <path d="m8.5 23 3 3 6-6.5" fill="none" stroke="var(--yazi)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          Pırıl
+        </a>
+        <nav id="ana-menu" class:list={['ana-menu', { girisli: k }]} aria-label="Ana menü">
+          {k ? (
+            <>
+              {menu.map((m) => (
+                <a href={m.href} aria-current={etkin(m.href)} class:list={{ 'masa-gizli': m.href === '/hesap' }}>
+                  <Ikon ad={m.ikon} boyut={18} />{m.ad}
+                  {m.sayac > 0 && <span class="rozet-sayi" aria-label={`${m.sayac} yeni`}>{m.sayac}</span>}
+                </a>
+              ))}
+              <form method="post" action="/cikis" class="menu-cikis"><button type="submit"><Ikon ad="cikis" boyut={18} />Çıkış</button></form>
+            </>
+          ) : (
+            <>
+              <a href="/temizlikci-ol" aria-current={etkin('/temizlikci-ol')}>Temizlikçi olarak katıl</a>
+              <a href="/giris" aria-current={etkin('/giris')}>Giriş yap</a>
+              <a class="dugme kucuk" href="/kayit?rol=musteri">Talep aç</a>
+            </>
+          )}
+        </nav>
+        {k && (
+          <div class="ust-araclar">
+            <a class="ikon-dugme" href="/bildirimler" aria-label={zil > 0 ? `Bildirimler, ${zil} okunmamış` : 'Bildirimler'} aria-current={etkin('/bildirimler')}>
+              <Ikon ad="zil" boyut={22} />
+              {zil > 0 && <span class="rozet-sayi">{zil > 9 ? '9+' : zil}</span>}
+            </a>
+            <a class="avatar-bag" href="/hesap" aria-label="Hesabım" title={k.ad}><span aria-hidden="true">{k.ad.slice(0, 1)}</span></a>
+            <form method="post" action="/cikis" class="masa-cikis"><button class="ikon-dugme" type="submit" aria-label="Çıkış yap" title="Çıkış"><Ikon ad="cikis" boyut={20} /></button></form>
+          </div>
+        )}
+        <button class="ikon-dugme menu-dugme" type="button" aria-expanded="false" aria-controls="ana-menu" aria-label="Menü">
+          <Ikon ad="menu" boyut={22} />
+        </button>
+      </div>
+    </header>
+
+    <main id="icerik">
+      <div class="sayfa yigin-buyuk">
+        {bildirim && (
+          <div class:list={['kutu', bildirim.tur]} role="status">
+            <Ikon ad={bildirimIkon[bildirim.tur] ?? 'onay'} />
+            <div>{bildirim.metin}</div>
+          </div>
+        )}
+        <slot />
+      </div>
+    </main>
+
+    <footer class="alt">
+      <div class="sayfa">
+        <div class="alt-marka">
+          <strong>Pırıl</strong>
+          <span>Evini ya da ofisini temizletmek isteyenlerle onaylı temizlikçileri buluşturan pazar yeri.</span>
+        </div>
+        <ul class="guvenceler">
+          <li><Ikon ad="kalkan" boyut={18} /> Ödeme, iş onaylanana kadar emanette</li>
+          <li><Ikon ad="onay" boyut={18} /> Her temizlikçi ekibimizce onaylanır</li>
+          <li><Ikon ad="kilit" boyut={18} /> Yazışma ve ödeme platform içinde kalır</li>
+        </ul>
+      </div>
+    </footer>
+
+    {k && (
+      <nav class="alt-menu" aria-label="Hızlı geçiş">
+        {altMenu.map((m) => (
+          <a href={m.href} aria-current={etkin(m.href)}>
+            <span class="alt-ikon"><Ikon ad={m.ikon} boyut={22} />{m.sayac > 0 && <span class="rozet-sayi">{m.sayac > 9 ? '9+' : m.sayac}</span>}</span>
+            <span class="alt-ad">{m.ad}</span>
+          </a>
+        ))}
+      </nav>
+    )}
+
+    <script>
+      const dugme = document.querySelector<HTMLButtonElement>('.menu-dugme');
+      const nav = document.getElementById('ana-menu');
+      dugme?.addEventListener('click', () => {
+        const acik = nav?.classList.toggle('acik') ?? false;
+        dugme.setAttribute('aria-expanded', String(acik));
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && nav?.classList.contains('acik')) { nav.classList.remove('acik'); dugme?.setAttribute('aria-expanded', 'false'); dugme?.focus(); }
+      });
+      // Çift göndermeyi önle: gönderilen formun düğmesi kilitlenir.
+      document.addEventListener('submit', (e) => {
+        const form = e.target as HTMLFormElement;
+        if (form.dataset.gonderildi) { e.preventDefault(); return; }
+        form.dataset.gonderildi = '1';
+        // Bir sonraki adımda kilitle: gönderen düğmenin name/value değeri forma girmiş olsun.
+        setTimeout(() => form.querySelectorAll<HTMLButtonElement>('button[type=submit], button:not([type])').forEach((b) => (b.disabled = true)));
+      });
+      window.addEventListener('pageshow', () => document.querySelectorAll<HTMLFormElement>('form[data-gonderildi]').forEach((f) => {
+        delete f.dataset.gonderildi;
+        f.querySelectorAll('button').forEach((b) => (b.disabled = false));
+      }));
+    </script>
+    <style>
+      .atla:focus { position: fixed; left: 16px; top: 16px; width: auto; height: auto; clip-path: none; padding: 8px 16px; background: var(--vurgu); color: var(--vurgu-yazi); z-index: 50; border-radius: 999px; }
+    </style>
+  </body>
+</html>

@@ -1,0 +1,40 @@
+---
+import Duzen from '../layouts/Duzen.astro';
+import Alan from '../components/Alan.astro';
+import FormHatasi from '../components/FormHatasi.astro';
+import { formIsle } from '../lib/form.ts';
+import { ANA_SAYFA, girisYap, oturumAc } from '../lib/oturum.ts';
+import { guvenliYol } from '../lib/yardimci.ts';
+
+const k = Astro.locals.kullanici;
+const sonra = Astro.url.searchParams.get('sonra');
+if (k && Astro.request.method === 'GET') return Astro.redirect(guvenliYol(sonra, ANA_SAYFA[k.rol]));
+
+const sonuc = await formIsle(Astro, (f) => {
+  const kullanici = girisYap(f.metin('eposta', 254), f.metin('sifre', 200));
+  oturumAc(Astro.cookies, kullanici.id, Astro.url.protocol === 'https:');
+  const hedef = guvenliYol(sonra, ANA_SAYFA[kullanici.rol]);
+  // Rolüne ait olmayan bir bölüme dönmeye çalışırsa kendi ana sayfasına gider (ara katman da yönlendirir).
+  return { git: hedef, mesaj: `Hoş geldin, ${kullanici.ad.split(' ')[0]}.` };
+});
+if (sonuc instanceof Response) return sonuc;
+---
+<Duzen baslik="Giriş yap">
+  <div class="dar kart yigin">
+    <h1>Giriş yap</h1>
+    <FormHatasi sonuc={sonuc} />
+    <form method="post" class="yigin">
+      <Alan ad="eposta" etiket="E-posta">
+        <input id="eposta" name="eposta" type="email" autocomplete="email" required value={sonuc?.eski.eposta ?? ''} />
+      </Alan>
+      <Alan ad="sifre" etiket="Şifre">
+        <input id="sifre" name="sifre" type="password" autocomplete="current-password" required />
+      </Alan>
+      <button class="dugme tam" type="submit">Giriş yap</button>
+    </form>
+    <p class="soluk kucuk">Hesabın yok mu? <a href="/kayit?rol=musteri">Müşteri olarak kaydol</a> ya da <a href="/temizlikci-ol">temizlikçi olarak katıl</a>.</p>
+  </div>
+</Duzen>
+<style>
+  .dar { width: 100%; max-width: 440px; margin: 0 auto; }
+</style>

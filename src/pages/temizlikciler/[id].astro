@@ -1,0 +1,118 @@
+---
+// Temizlikçinin herkese açık vitrini: yalnız onaylı profiller. Telefon ve e-posta gösterilmez.
+import Duzen from '../../layouts/Duzen.astro';
+import Ikon from '../../components/Ikon.astro';
+import Yildiz from '../../components/Yildiz.astro';
+import { HIZMETLER, hizmetMi, listeCoz } from '../../lib/ortak.ts';
+import { aldigiYorumlar, profilGetir, profilIlceleri } from '../../lib/pazar.ts';
+import { yorumFotolari } from '../../lib/foto.ts';
+import { tlYaz } from '../../lib/para.ts';
+import { gecenZaman } from '../../lib/zaman.ts';
+
+const id = Number(Astro.params.id);
+const p = Number.isSafeInteger(id) ? profilGetir(id) : undefined;
+if (!p || p.onay !== 'onayli' || p.durum !== 'aktif') return new Response(null, { status: 404 });
+const ilceler = profilIlceleri(id);
+const yorumlar = aldigiYorumlar(id);
+const fotolar = yorumFotolari(id);
+const hizmetler = listeCoz(p.hizmetler, hizmetMi);
+const talepId = Number(Astro.url.searchParams.get('talep'));
+const geri = Number.isSafeInteger(talepId) && talepId > 0 && Astro.locals.kullanici?.rol === 'musteri' ? `/musteri/talep/${talepId}` : null;
+const basHarfler = p.ad.split(' ').map((s) => s[0]).slice(0, 2).join('');
+const boyutlar = [['Özen', p.ozen], ['Dakiklik', p.dakiklik], ['İletişim', p.iletisim]] as const;
+---
+<Duzen baslik={p.ad} aciklama={`${p.ad}: Pırıl'da onaylı temizlikçi.`}>
+  {geri && <a class="geri-bag" href={geri}><Ikon ad="geri" boyut={18} /> Tekliflere dön</a>}
+  <div class="iki-sutun">
+    <div class="yigin-buyuk">
+      <section class="kart yigin">
+        <div class="kimlik">
+          <span class="harfler" aria-hidden="true">{basHarfler}</span>
+          <div class="yigin kimlik-metin">
+            <h1>{p.ad}</h1>
+            <div class="satir">
+              <span class="rozet yesil"><Ikon ad="kalkan" boyut={14} /> Onaylı temizlikçi</span>
+              <Yildiz ortalama={p.ortalama} sayi={p.puan_sayisi} />
+            </div>
+          </div>
+        </div>
+        <p class="hakkinda">{p.hakkinda}</p>
+      </section>
+
+      <section class="yigin" aria-labelledby="yorum-baslik">
+        <h2 id="yorum-baslik">Müşteri yorumları</h2>
+        {yorumlar.length === 0 ? (
+          <p class="soluk">Henüz değerlendirme yok. Pırıl'daki ilk işlerinden biri seninki olabilir.</p>
+        ) : (
+          <ul class="yorumlar">
+            {yorumlar.map((y) => (
+              <li class="kart yigin">
+                <div class="satir ara">
+                  <strong>{y.veren_ad.split(' ')[0]} {y.veren_ad.split(' ').slice(1).map((s) => `${s[0]}.`).join(' ')}</strong>
+                  <Yildiz ortalama={y.puan} kucuk />
+                </div>
+                {y.yorum && <p class="yorum">{y.yorum}</p>}
+                {(fotolar.get(y.talep_id) ?? []).length > 0 && (
+                  <ul class="yorum-foto">
+                    {(fotolar.get(y.talep_id) ?? []).map((d) => (
+                      <li><a href={`/foto/${d}`} target="_blank" rel="noopener"><img src={`/foto/${d}`} alt="Müşterinin eklediği fotoğraf" loading="lazy" width="96" height="96" /></a></li>
+                    ))}
+                  </ul>
+                )}
+                <span class="soluk kucuk">{HIZMETLER[y.hizmet].ad} · {gecenZaman(y.olusturma)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+
+    <aside class="kart yigin">
+      <dl class="rakamlar">
+        <div><dt>Tamamlanan iş</dt><dd>{p.is_sayisi}</dd></div>
+        <div><dt>Deneyim</dt><dd>{p.deneyim_yil} yıl</dd></div>
+        <div><dt>Saat ücreti</dt><dd>{tlYaz(p.saat_ucreti)}</dd></div>
+      </dl>
+      {p.puan_sayisi > 0 && (
+        <div class="yigin boyutlar">
+          {boyutlar.map(([ad, deger]) => (
+            <div class="boyut">
+              <span>{ad}</span>
+              <span class="cubuk" aria-hidden="true"><span style={`width:${((deger ?? 0) / 5) * 100}%`}></span></span>
+              <strong>{(deger ?? 0).toLocaleString('tr-TR', { minimumFractionDigits: 1 })}</strong>
+            </div>
+          ))}
+        </div>
+      )}
+      <div class="yigin">
+        <h3>Hizmetler</h3>
+        <ul class="etiketler">{hizmetler.map((h) => <li><Ikon ad={HIZMETLER[h].ikon} boyut={16} />{HIZMETLER[h].ad}</li>)}</ul>
+      </div>
+      <div class="yigin">
+        <h3>Çalıştığı bölgeler</h3>
+        <p class="soluk kucuk">{ilceler.map((i) => i.ad).join(', ')}</p>
+      </div>
+    </aside>
+  </div>
+</Duzen>
+<style>
+  .kimlik { display: flex; gap: 16px; align-items: center; }
+  .kimlik-metin { gap: 8px; min-width: 0; }
+  .harfler { display: grid; place-items: center; flex-shrink: 0; width: 64px; height: 64px; border-radius: 50%; background: var(--vurgu); color: var(--vurgu-yazi); font-family: var(--baslik); font-stretch: 125%; font-weight: 800; font-size: 1.5rem; }
+  .hakkinda { white-space: pre-line; overflow-wrap: break-word; max-width: 65ch; }
+  .yorumlar { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  .yorumlar .kart { padding: 20px; gap: 8px; }
+  .yorum-foto { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .yorum-foto img { width: 88px; height: 88px; object-fit: cover; border-radius: 10px; display: block; }
+  .yorum { overflow-wrap: break-word; white-space: pre-line; }
+  .rakamlar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; text-align: center; }
+  .rakamlar dt { font-size: 0.75rem; color: var(--yazi-soluk); }
+  .rakamlar dd { margin: 0; font-family: var(--baslik); font-stretch: 112%; font-weight: 800; font-size: 1.125rem; white-space: nowrap; }
+  .boyutlar { gap: 8px; }
+  .boyut { display: grid; grid-template-columns: 80px minmax(0, 1fr) 32px; align-items: center; gap: 10px; font-size: 0.875rem; }
+  .boyut strong { text-align: right; }
+  .cubuk { height: 8px; border-radius: 4px; background: var(--yuzey-2); overflow: hidden; }
+  .cubuk span { display: block; height: 100%; background: var(--yesil); border-radius: 4px; }
+  .etiketler { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+  .etiketler li { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: var(--yuzey-2); font-size: 0.875rem; font-weight: 600; }
+</style>

@@ -1,0 +1,45 @@
+---
+import { telefonYaz } from '../../lib/oturum.ts';
+import Duzen from '../../layouts/Duzen.astro';
+import FormHatasi from '../../components/FormHatasi.astro';
+import { formIsle, kimlik } from '../../lib/form.ts';
+import { hesapDurumu, musteriler } from '../../lib/yonetim.ts';
+import { tarihYaz } from '../../lib/zaman.ts';
+
+const k = Astro.locals.kullanici!;
+const sonuc = await formIsle(Astro, (f) => {
+  const askiya = f.metin('islem') === 'askiya';
+  hesapDurumu(k.id, kimlik(f.metin('id', 12)), askiya ? 'askida' : 'aktif');
+  return { git: '/yonetim/musteriler', mesaj: askiya ? 'Hesap askıya alındı; oturumu kapatıldı.' : 'Hesap yeniden etkin.', tur: askiya ? 'bilgi' : 'basari' };
+});
+if (sonuc instanceof Response) return sonuc;
+const liste = musteriler();
+---
+<Duzen baslik="Müşteriler">
+  <h1>Müşteriler</h1>
+  <FormHatasi sonuc={sonuc} />
+  {liste.length === 0 ? <p class="soluk">Henüz müşteri yok.</p> : (
+    <div class="tablo-kap">
+      <table>
+        <thead><tr><th>Ad</th><th>İletişim</th><th>Katılım</th><th class="sayi">Talep</th><th></th></tr></thead>
+        <tbody>
+          {liste.map((m) => (
+            <tr>
+              <td><strong>{m.ad}</strong>{m.durum === 'askida' && <> <span class="rozet kirmizi">Askıda</span></>}</td>
+              <td class="kucuk">{m.eposta}<br /><span class="soluk">{telefonYaz(m.telefon)}</span></td>
+              <td class="kucuk">{tarihYaz(m.olusturma, true)}</td>
+              <td class="sayi">{m.talep_sayisi}</td>
+              <td>
+                <form method="post">
+                  <input type="hidden" name="id" value={m.id} />
+                  <input type="hidden" name="islem" value={m.durum === 'askida' ? 'etkinlestir' : 'askiya'} />
+                  <button class:list={['dugme', 'kucuk', m.durum === 'askida' ? 'ikincil' : 'tehlike']} type="submit">{m.durum === 'askida' ? 'Askıdan çıkar' : 'Askıya al'}</button>
+                </form>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+</Duzen>

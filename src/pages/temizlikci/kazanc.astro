@@ -1,0 +1,122 @@
+---
+import Duzen from '../../layouts/Duzen.astro';
+import Alan from '../../components/Alan.astro';
+import FormHatasi from '../../components/FormHatasi.astro';
+import Ikon from '../../components/Ikon.astro';
+import { formIsle } from '../../lib/form.ts';
+import { ibanGizle, odemeBilgisiKaydet, temizlikciAktarimlari } from '../../lib/hakedis.ts';
+import { HIZMETLER } from '../../lib/ortak.ts';
+import { hakedisler, profilGetir, temizlikciKazanci } from '../../lib/pazar.ts';
+import { tlYaz } from '../../lib/para.ts';
+import { alanHatasi } from '../../lib/yardimci.ts';
+import { tarihYaz } from '../../lib/zaman.ts';
+
+const k = Astro.locals.kullanici!;
+const sonuc = await formIsle(Astro, (f) => {
+  odemeBilgisiKaydet(k.id, f.metin('iban', 60), f.metin('hesap_sahibi', 100));
+  return { git: '/temizlikci/kazanc', mesaj: 'Ödeme bilgin kaydedildi.' };
+});
+if (sonuc instanceof Response) return sonuc;
+const p = profilGetir(k.id)!;
+const kazanc = temizlikciKazanci(k.id);
+const satirlar = hakedisler(k.id);
+const aktarimlar = temizlikciAktarimlari(k.id);
+const ibanDuzenle = !p.iban || Boolean(sonuc) || Astro.url.searchParams.has('duzenle');
+const h = (a: string) => alanHatasi(sonuc, a);
+---
+<Duzen baslik="Kazancım">
+  <div class="yigin">
+    <h1>Kazancım</h1>
+    <p class="soluk">Müşteri onayladığında hak edişin kesinleşir; Pırıl ekibi biriken tutarı IBAN'ına aktarır ve burada kaydeder. Tutarlar platform payı düşülmüş nettir.</p>
+  </div>
+
+  <div class="ozet">
+    <div class="kart sayi-kart"><span class="soluk kucuk">Emanette</span><strong>{tlYaz(kazanc.bekleyen)}</strong><span class="soluk kucuk">iş onayı bekliyor</span></div>
+    <div class:list={["kart sayi-kart", { vurgu: kazanc.aktarilacak > 0 }]}><span class="kucuk">Aktarılacak</span><strong>{tlYaz(kazanc.aktarilacak)}</strong><span class="kucuk">hak ettin, sıradaki aktarımda</span></div>
+    <div class="kart sayi-kart"><span class="soluk kucuk">Hesabına aktarılan</span><strong>{tlYaz(kazanc.aktarilan)}</strong><span class="soluk kucuk">{aktarimlar.length} aktarım</span></div>
+  </div>
+
+  <div class="iki-sutun genis">
+    <div class="yigin-buyuk">
+      <section class="yigin">
+        <h2>Aktarımlar</h2>
+        {aktarimlar.length === 0 ? (
+          <div class="bos"><Ikon ad="banka" boyut={36} /><p class="soluk">Henüz aktarım yok. Hak edişlerin biriktikçe ekibimiz IBAN'ına gönderir.</p></div>
+        ) : (
+          <ul class="liste">
+            {aktarimlar.map((a) => (
+              <li class="kart satir ara">
+                <span class="yigin-dar"><strong>{tlYaz(a.tutar)}</strong><span class="soluk kucuk">{tarihYaz(a.tarih, true)} · {a.adet} iş · ref. {a.referans}</span></span>
+                <span class="rozet yesil">Gönderildi</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <section class="yigin">
+        <h2>Hak edişler</h2>
+        {satirlar.length === 0 ? (
+          <p class="soluk">Onaylanan işlerin burada listelenecek.</p>
+        ) : (
+          <div class="tablo-kap">
+            <table>
+              <thead><tr><th>İş</th><th class="sayi">Tutar</th><th class="sayi">Net</th><th>Durum</th></tr></thead>
+              <tbody>
+                {satirlar.map((s) => (
+                  <tr>
+                    <td><a href={`/temizlikci/talep/${s.talep_id}`}>{HIZMETLER[s.hizmet].ad}</a><br /><span class="soluk kucuk">{tarihYaz(s.baslangic, true)}{s.iptal_ucreti > 0 ? ' · geç iptal' : ''}</span></td>
+                    <td class="sayi">{tlYaz(s.iptal_ucreti > 0 ? s.iptal_ucreti : s.tutar)}</td>
+                    <td class="sayi"><strong>{tlYaz(s.temizlikci_net)}</strong></td>
+                    <td>{s.aktarim_id ? <span class="rozet yesil">Aktarıldı</span> : <span class="rozet sari">Sırada</span>}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </div>
+
+    <aside class="yigin">
+      <section class="kart yigin">
+        <h2><Ikon ad="banka" boyut={22} /> Ödeme bilgin</h2>
+        {!ibanDuzenle && p.iban ? (
+          <>
+            <dl class="bilgi-liste">
+              <div><dt>IBAN</dt><dd class="iban">{ibanGizle(p.iban)}</dd></div>
+              <div><dt>Alıcı</dt><dd>{p.hesap_sahibi}</dd></div>
+            </dl>
+            <a class="dugme ikincil kucuk" href="/temizlikci/kazanc?duzenle">Değiştir</a>
+          </>
+        ) : (
+          <form method="post" class="yigin">
+            <FormHatasi sonuc={sonuc} alanlar={['iban', 'hesap_sahibi']} />
+            <Alan ad="iban" etiket="IBAN" ipucu="Kendi adına açılmış TL hesabı. Boşluklu yazabilirsin." hata={h('iban')}>
+              <input id="iban" name="iban" required autocomplete="off" spellcheck="false" inputmode="text" placeholder="TR00 0000 0000 0000 0000 0000 00" value={sonuc?.eski.iban ?? ''} aria-invalid={h('iban') ? 'true' : undefined} />
+            </Alan>
+            <Alan ad="hesap_sahibi" etiket="Hesap sahibi" hata={h('hesap_sahibi')}>
+              <input id="hesap_sahibi" name="hesap_sahibi" required autocomplete="name" value={sonuc?.eski.hesap_sahibi ?? p.hesap_sahibi ?? k.ad} aria-invalid={h('hesap_sahibi') ? 'true' : undefined} />
+            </Alan>
+            <button class="dugme" type="submit">Kaydet</button>
+            {p.iban && <a class="kucuk" href="/temizlikci/kazanc">Vazgeç</a>}
+          </form>
+        )}
+        <p class="soluk kucuk"><Ikon ad="kilit" boyut={14} /> IBAN'ını yalnız Pırıl ekibi görür; müşterilerle paylaşılmaz.</p>
+      </section>
+    </aside>
+  </div>
+</Duzen>
+<style>
+  .ozet { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+  .sayi-kart { display: flex; flex-direction: column; gap: 4px; }
+  .sayi-kart strong { font-family: var(--baslik); font-stretch: 118%; font-size: 1.75rem; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1; }
+  .sayi-kart.vurgu { background: var(--yesil); color: var(--yuzey); }
+  .yigin-dar { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .liste .kart { padding: 14px 16px; }
+  .sayi { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .iban { font-variant-numeric: tabular-nums; letter-spacing: 0.02em; white-space: nowrap; }
+  h2 { display: flex; align-items: center; gap: 8px; }
+  .bilgi-liste dt { min-width: 56px; font-size: 0.875rem; }
+  @media (min-width: 900px) { .genis { grid-template-columns: minmax(0, 1fr) 340px; } }
+</style>

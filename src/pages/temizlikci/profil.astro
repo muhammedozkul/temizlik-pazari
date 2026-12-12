@@ -1,0 +1,104 @@
+---
+import Duzen from '../../layouts/Duzen.astro';
+import Alan from '../../components/Alan.astro';
+import FormHatasi from '../../components/FormHatasi.astro';
+import Ikon from '../../components/Ikon.astro';
+import { formIsle } from '../../lib/form.ts';
+import { HIZMETLER, hizmetMi, listeCoz } from '../../lib/ortak.ts';
+import { ilceListesi, profilGetir, profilIlceleri, profilKaydet } from '../../lib/pazar.ts';
+import { kurusOku } from '../../lib/para.ts';
+import { KullaniciHatasi } from '../../lib/hata.ts';
+import { alanHatasi } from '../../lib/yardimci.ts';
+
+const k = Astro.locals.kullanici!;
+const sonuc = await formIsle(Astro, (f) => {
+  const ucret = kurusOku(f.metin('saat_ucreti', 20));
+  if (ucret === null) throw new KullaniciHatasi('Saat ücretini rakamla yaz (ör. 350).', 'saat_ucreti');
+  const once = profilGetir(k.id)!;
+  profilKaydet(k.id, {
+    hakkinda: f.metin('hakkinda', 1500),
+    saatUcreti: ucret,
+    deneyimYil: f.sayi('deneyim'),
+    hizmetler: f.liste('hizmet'),
+    ilceler: f.liste('ilce').map(Number),
+  });
+  const mesaj = once.onay === 'onayli' ? 'Profilin güncellendi.' : 'Profilin kaydedildi ve incelemeye gönderildi. Onaylandığında teklif verebilirsin.';
+  return { git: once.onay === 'onayli' ? '/temizlikci/profil' : '/temizlikci', mesaj };
+});
+if (sonuc instanceof Response) return sonuc;
+const h = (a: string) => alanHatasi(sonuc, a);
+const e = sonuc?.eski;
+const p = profilGetir(k.id)!;
+const seciliHizmet = new Set(e ? (e.hizmet ?? '').split(',') : listeCoz(p.hizmetler, hizmetMi));
+const seciliIlce = new Set(e ? (e.ilce ?? '').split(',') : profilIlceleri(k.id).map((i) => String(i.id)));
+const ilceler = ilceListesi();
+const iller = [...new Set(ilceler.map((i) => i.il))];
+---
+<Duzen baslik="Profilim">
+  <div class="bolum-baslik">
+    <div class="yigin">
+      <h1>Profilim</h1>
+      <p class="soluk">Müşteriler teklifini seçerken bu bilgilere bakar. Dürüst ve net yaz.</p>
+    </div>
+    {p.onay === 'onayli' && <a class="dugme ikincil kucuk" href={`/temizlikciler/${k.id}`}>Vitrinimi gör</a>}
+  </div>
+  <FormHatasi sonuc={sonuc} alanlar={['hakkinda', 'saat_ucreti', 'deneyim', 'hizmetler', 'ilceler']} />
+  <form method="post" class="yigin-buyuk">
+    <section class="kart yigin">
+      <h2>Kendini tanıt</h2>
+      <Alan ad="hakkinda" etiket="Hakkında" ipucu="Kaç yıldır bu işi yapıyorsun, nelere özen gösterirsin, malzemeyi kim getirir? (30–1200 harf)" hata={h('hakkinda')}>
+        <textarea id="hakkinda" name="hakkinda" rows="6" maxlength="1200" required aria-invalid={h('hakkinda') ? 'true' : undefined}>{e?.hakkinda ?? p.hakkinda}</textarea>
+      </Alan>
+      <div class="form-izgara">
+        <Alan ad="saat_ucreti" etiket="Saat ücretin (TL)" ipucu="Teklif verirken öneri olarak kullanılır." hata={h('saat_ucreti')}>
+          <input id="saat_ucreti" name="saat_ucreti" inputmode="decimal" required value={e?.saat_ucreti ?? (p.saat_ucreti ? String(p.saat_ucreti / 100).replace('.', ',') : '')} placeholder="ör. 350" />
+        </Alan>
+        <Alan ad="deneyim" etiket="Deneyim (yıl)" hata={h('deneyim')}>
+          <input id="deneyim" name="deneyim" type="number" inputmode="numeric" min="0" max="50" required value={e?.deneyim ?? String(p.deneyim_yil)} />
+        </Alan>
+      </div>
+    </section>
+
+    <section class="kart yigin">
+      <h2>Verdiğin hizmetler</h2>
+      <div class="kontrol">
+        {Object.entries(HIZMETLER).map(([kod, x]) => (
+          <label><input type="checkbox" name="hizmet" value={kod} checked={seciliHizmet.has(kod)} /><Ikon ad={x.ikon} boyut={18} />{x.ad}</label>
+        ))}
+      </div>
+      {h('hizmetler') && <span class="alan-hata">{h('hizmetler')}</span>}
+    </section>
+
+    <section class="kart yigin">
+      <div class="kart-baslik"><h2>Çalıştığın ilçeler</h2><span class="soluk kucuk" id="ilce-sayac">{seciliIlce.size} seçili</span></div>
+      <p class="soluk kucuk">Yalnız seçtiğin ilçelerdeki talepleri görürsün.</p>
+      {h('ilceler') && <span class="alan-hata">{h('ilceler')}</span>}
+      {iller.map((il) => {
+        const liste = ilceler.filter((i) => i.il === il);
+        const secili = liste.filter((i) => seciliIlce.has(String(i.id))).length;
+        return (
+          <details class="il" open={secili > 0}>
+            <summary><span>{il}</span><span class="soluk kucuk">{secili > 0 ? `${secili} ilçe` : ''}</span></summary>
+            <div class="kontrol ilceler">
+              {liste.map((i) => <label><input type="checkbox" name="ilce" value={i.id} checked={seciliIlce.has(String(i.id))} />{i.ad}</label>)}
+            </div>
+          </details>
+        );
+      })}
+    </section>
+
+    <div class="satir">
+      <button class="dugme" type="submit">{p.onay === 'onayli' ? 'Profilimi kaydet' : 'Kaydet ve incelemeye gönder'}</button>
+    </div>
+  </form>
+</Duzen>
+<script>
+  const sayac = document.getElementById('ilce-sayac');
+  const guncelle = () => { if (sayac) sayac.textContent = `${document.querySelectorAll('input[name=ilce]:checked').length} seçili`; };
+  document.addEventListener('change', (e) => { if ((e.target as HTMLInputElement).name === 'ilce') guncelle(); });
+</script>
+<style>
+  .il { border-top: 1px solid var(--cizgi); padding-top: 4px; }
+  .il summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; font-weight: 700; }
+  .ilceler { padding-bottom: 12px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); }
+</style>

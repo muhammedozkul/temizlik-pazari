@@ -1,0 +1,93 @@
+---
+import { telefonYaz } from '../../lib/oturum.ts';
+import Duzen from '../../layouts/Duzen.astro';
+import Durum from '../../components/Durum.astro';
+import FormHatasi from '../../components/FormHatasi.astro';
+import Ikon from '../../components/Ikon.astro';
+import FotoGaleri from '../../components/FotoGaleri.astro';
+import { talepFotolari } from '../../lib/foto.ts';
+import { tek } from '../../lib/db.ts';
+import { formIsle, kimlik } from '../../lib/form.ts';
+import { KullaniciHatasi } from '../../lib/hata.ts';
+import { HIZMETLER, ODEME_DURUMLARI, TALEP_DURUMLARI, type TalepDurumu } from '../../lib/ortak.ts';
+import { tlYaz } from '../../lib/para.ts';
+import { sorunCoz, yonetimTalepleri } from '../../lib/yonetim.ts';
+import { tarihYaz } from '../../lib/zaman.ts';
+
+const istenen = Astro.url.searchParams.get('durum') ?? 'hepsi';
+const durum = (istenen === 'hepsi' || Object.hasOwn(TALEP_DURUMLARI, istenen) ? istenen : 'hepsi') as TalepDurumu | 'hepsi';
+const geri = `/yonetim/talepler?durum=${durum}`;
+
+const sonuc = await formIsle(Astro, (f) => {
+  const id = kimlik(f.metin('id', 12));
+  const karar = f.metin('karar');
+  if (karar !== 'temizlikciye' && karar !== 'iade') throw new KullaniciHatasi('Bir karar seç.');
+  sorunCoz(id, karar);
+  return { git: geri, mesaj: karar === 'iade' ? 'Ödeme müşteriye iade edildi.' : 'Ödeme temizlikçiye aktarıldı.' };
+});
+if (sonuc instanceof Response) return sonuc;
+const liste = yonetimTalepleri(durum);
+const sorunlular = durum === 'hepsi' || durum === 'sorunlu' ? liste.filter((t) => t.durum === 'sorunlu') : [];
+const sohbetNo = (m: number, t: number | null) => (t ? tek<{ id: number }>('SELECT id FROM sohbetler WHERE musteri_id = ? AND temizlikci_id = ?', m, t)?.id : undefined);
+// Yönetim kendi bakışından adlandırır: "Onayını bekliyor" müşteri içindir.
+const filtreler: [string, string][] = [['hepsi', 'Hepsi'], ...Object.entries(TALEP_DURUMLARI).map(([k, v]) => [k, k === 'tamamlandi' ? 'Müşteri onayında' : v.ad] as [string, string])];
+---
+<Duzen baslik="Talepler">
+  <h1>Talepler</h1>
+  <nav class="sekmeler" aria-label="Duruma göre süz">
+    {filtreler.map(([kod, ad]) => <a href={`?durum=${kod}`} aria-current={kod === durum ? 'page' : undefined}>{ad}</a>)}
+  </nav>
+  <FormHatasi sonuc={sonuc} />
+
+  {sorunlular.length > 0 && (
+    <section class="yigin" aria-labelledby="sorun-baslik">
+      <h2 id="sorun-baslik">Karar bekleyen sorunlar</h2>
+      {sorunlular.map((t) => (
+        <article class="kart yigin sorun">
+          <div class="satir ara">
+            <h3>{HIZMETLER[t.hizmet].ad} · {t.ilce} · {tarihYaz(t.baslangic, true)}</h3>
+            <strong>{t.tutar !== null ? tlYaz(t.tutar) : ''}</strong>
+          </div>
+          <blockquote>{t.sorun_notu}</blockquote>
+          <p class="kucuk">Müşteri: <strong>{t.musteri_ad}</strong> <a href={`tel:${t.musteri_tel}`}>{telefonYaz(t.musteri_tel)}</a> · Temizlikçi: <strong>{t.temizlikci_ad}</strong> <a href={`tel:${t.temizlikci_tel}`}>{telefonYaz(t.temizlikci_tel ?? '')}</a></p>
+          <FotoGaleri fotolar={talepFotolari(t.id)} baslik="Fotoğraflar" />
+          {sohbetNo(t.musteri_id, t.temizlikci_id) && <a class="kucuk" href={`/mesajlar/${sohbetNo(t.musteri_id, t.temizlikci_id)}?talep=${t.id}`}><Ikon ad="mesaj" boyut={16} /> Taraflar arasındaki yazışma</a>}
+          <p class="soluk kucuk">İki tarafla da görüştükten sonra karar ver. Karar geri alınamaz.</p>
+          <form method="post" class="satir">
+            <input type="hidden" name="id" value={t.id} />
+            <button class="dugme yesil kucuk" type="submit" name="karar" value="temizlikciye">Temizlikçiye öde</button>
+            <button class="dugme tehlike kucuk" type="submit" name="karar" value="iade">Müşteriye iade et</button>
+          </form>
+        </article>
+      ))}
+    </section>
+  )}
+
+  {liste.length === 0 ? (
+    <div class="bos"><Ikon ad="aski" boyut={36} /><p class="soluk">Bu durumda talep yok.</p></div>
+  ) : (
+    <div class="tablo-kap">
+      <table>
+        <thead><tr><th>Talep</th><th>Müşteri</th><th>Temizlikçi</th><th>Durum</th><th>Ödeme</th><th class="sayi">Tutar</th><th class="sayi">Komisyon</th></tr></thead>
+        <tbody>
+          {liste.map((t) => (
+            <tr>
+              <td><strong>#{t.id} {HIZMETLER[t.hizmet].ad}</strong><br /><span class="soluk kucuk">{t.ilce}, {t.il} · {tarihYaz(t.baslangic, true)}{t.plan_id ? ' · düzenli' : ''}{t.anlik ? ' · anında' : ''}</span></td>
+              <td>{t.musteri_ad}</td>
+              <td>{t.temizlikci_ad ?? <span class="soluk">—</span>}</td>
+              <td><Durum durum={t.durum} gorunum="yonetim" /></td>
+              <td class="kucuk">{t.odeme_durum ? <>{ODEME_DURUMLARI[t.odeme_durum as keyof typeof ODEME_DURUMLARI]}{t.iptal_ucreti ? ` (geç iptal ${tlYaz(t.iptal_ucreti)})` : ''}<br /><span class="soluk">{t.referans}</span></> : <span class="soluk">—</span>}</td>
+              <td class="sayi">{t.tutar !== null ? tlYaz(t.tutar) : '—'}</td>
+              <td class="sayi">{t.komisyon !== null ? tlYaz(t.komisyon) : '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+</Duzen>
+<style>
+  .sorun { border-left: 6px solid var(--kirmizi); }
+  .sorun blockquote { margin: 0; padding: 12px 16px; background: var(--yuzey-2); border-radius: var(--kose-kucuk); white-space: pre-line; overflow-wrap: break-word; }
+  .sorun p a { white-space: nowrap; }
+</style>

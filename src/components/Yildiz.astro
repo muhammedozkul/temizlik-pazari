@@ -1,0 +1,22 @@
+---
+// Ortalama puanı yıldız şeridi + sayı olarak gösterir. Puan yoksa "Yeni" der.
+interface Props { ortalama: number | null; sayi?: number; kucuk?: boolean }
+const { ortalama, sayi, kucuk = false } = Astro.props;
+const yuzde = ortalama === null ? 0 : Math.max(0, Math.min(100, (ortalama / 5) * 100));
+---
+{ortalama === null ? (
+  <span class="yildiz-yeni">Yeni</span>
+) : (
+  <span class:list={['yildiz', { kucuk }]} aria-label={`5 üzerinden ${ortalama.toLocaleString('tr-TR')} puan${sayi ? `, ${sayi} değerlendirme` : ''}`}>
+    <span class="serit" aria-hidden="true"><span class="dolu" style={`width:${yuzde}%`}>★★★★★</span>★★★★★</span>
+    <strong>{ortalama.toLocaleString('tr-TR', { minimumFractionDigits: 1 })}</strong>
+    {sayi !== undefined && <span class="soluk">({sayi})</span>}
+  </span>
+)}
+<style>
+  .yildiz { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-size: 0.9375rem; }
+  .serit { position: relative; display: inline-block; color: var(--cizgi); letter-spacing: 1px; line-height: 1; width: max-content; }
+  .dolu { position: absolute; inset: 0 auto 0 0; overflow: hidden; color: var(--vurgu-koyu); white-space: nowrap; }
+  .kucuk { font-size: 0.8125rem; }
+  .yildiz-yeni { display: inline-flex; padding: 0 8px; border-radius: 999px; font-size: 0.8125rem; font-weight: 700; background: var(--mavi-zemin); color: var(--mavi); white-space: nowrap; }
+</style>

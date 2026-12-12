@@ -1,0 +1,81 @@
+---
+import Duzen from '../layouts/Duzen.astro';
+import Alan from '../components/Alan.astro';
+import FormHatasi from '../components/FormHatasi.astro';
+import Ikon from '../components/Ikon.astro';
+import { formIsle } from '../lib/form.ts';
+import { KullaniciHatasi } from '../lib/hata.ts';
+import { ANA_SAYFA, kayitOl, oturumAc } from '../lib/oturum.ts';
+import { alanHatasi } from '../lib/yardimci.ts';
+
+const k = Astro.locals.kullanici;
+if (k) return Astro.redirect(ANA_SAYFA[k.rol]);
+const rol = Astro.url.searchParams.get('rol') === 'temizlikci' ? 'temizlikci' : 'musteri';
+
+const sonuc = await formIsle(Astro, (f) => {
+  if (f.metin('kosullar') !== 'evet') throw new KullaniciHatasi('Devam etmek için kullanım koşullarını kabul et.', 'kosullar');
+  const id = kayitOl({ eposta: f.metin('eposta', 254), sifre: f.metin('sifre', 200), ad: f.metin('ad', 80), telefon: f.metin('telefon', 30), rol });
+  oturumAc(Astro.cookies, id, Astro.url.protocol === 'https:');
+  return rol === 'temizlikci'
+    ? { git: '/temizlikci/profil', mesaj: 'Hesabın açıldı. Şimdi profilini doldur; onaylandığında teklif verebilirsin.' }
+    : { git: '/musteri/talep/yeni', mesaj: 'Hesabın açıldı. İlk temizlik talebini oluşturabilirsin.' };
+});
+if (sonuc instanceof Response) return sonuc;
+const h = (a: string) => alanHatasi(sonuc, a);
+const e = sonuc?.eski ?? {};
+---
+<Duzen baslik={rol === 'temizlikci' ? 'Temizlikçi olarak katıl' : 'Kaydol'}>
+  <div class="kayit">
+    <div class="yigin tanitim">
+      {rol === 'temizlikci' ? (
+        <>
+          <h1>Temizlikçi olarak katıl</h1>
+          <p class="soluk">Hesabını aç, profilini doldur. Ekibimiz profilini inceleyip onayladığında bölgendeki taleplere teklif vermeye başlarsın.</p>
+          <ul class="artilar">
+            <li><Ikon ad="konum" /> Çalıştığın ilçeleri sen seçersin</li>
+            <li><Ikon ad="para" /> Fiyatını sen belirlersin, ödeme garantide</li>
+            <li><Ikon ad="yildiz" /> İyi işler puanınla öne çıkar</li>
+          </ul>
+        </>
+      ) : (
+        <>
+          <h1>Kaydol</h1>
+          <p class="soluk">Bir dakikada hesabını aç, ilk temizlik askını as. Telefon numaran yalnız seçtiğin temizlikçiyle paylaşılır.</p>
+        </>
+      )}
+    </div>
+    <div class="kart yigin">
+      <FormHatasi sonuc={sonuc} alanlar={['ad', 'eposta', 'telefon', 'sifre']} />
+      <form method="post" class="yigin" novalidate>
+        <Alan ad="ad" etiket="Ad soyad" hata={h('ad')}>
+          <input id="ad" name="ad" autocomplete="name" required maxlength="60" value={e.ad ?? ''} aria-invalid={h('ad') ? 'true' : undefined} />
+        </Alan>
+        <Alan ad="eposta" etiket="E-posta" hata={h('eposta')}>
+          <input id="eposta" name="eposta" type="email" autocomplete="email" required value={e.eposta ?? ''} aria-invalid={h('eposta') ? 'true' : undefined} />
+        </Alan>
+        <Alan ad="telefon" etiket="Cep telefonu" ipucu="Yalnız Pırıl ekibi görür; müşteri ve temizlikçiler birbirine site içinden yazar." hata={h('telefon')}>
+          <input id="telefon" name="telefon" type="tel" inputmode="tel" autocomplete="tel" placeholder="05XX XXX XX XX" required value={e.telefon ?? ''} aria-invalid={h('telefon') ? 'true' : undefined} />
+        </Alan>
+        <Alan ad="sifre" etiket="Şifre" ipucu="En az 8 karakter." hata={h('sifre')}>
+          <input id="sifre" name="sifre" type="password" autocomplete="new-password" minlength="8" required aria-invalid={h('sifre') ? 'true' : undefined} />
+        </Alan>
+        <label class="onay-kutusu">
+          <input type="checkbox" name="kosullar" value="evet" required checked={e.kosullar === 'evet'} />
+          <span>Kullanım koşullarını ve kişisel verilerin işlenmesine ilişkin aydınlatma metnini okudum, kabul ediyorum.</span>
+        </label>
+        <button class="dugme tam" type="submit">{rol === 'temizlikci' ? 'Hesabımı aç ve profile geç' : 'Hesabımı aç'}</button>
+      </form>
+      <p class="soluk kucuk">Hesabın var mı? <a href="/giris">Giriş yap</a></p>
+    </div>
+  </div>
+</Duzen>
+<style>
+  .kayit { display: grid; gap: 32px; align-items: start; }
+  @media (min-width: 860px) { .kayit { grid-template-columns: minmax(0, 1fr) minmax(0, 460px); padding-top: 24px; } }
+  .tanitim p { max-width: 50ch; font-size: 1.0625rem; }
+  .artilar { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 12px; font-weight: 600; }
+  .artilar li { display: flex; gap: 12px; align-items: center; }
+  .artilar svg { color: var(--yesil); flex-shrink: 0; }
+  .onay-kutusu { display: flex; gap: 10px; align-items: flex-start; font-size: 0.875rem; color: var(--yazi-soluk); cursor: pointer; }
+  .onay-kutusu input { width: 20px; height: 20px; margin: 2px 0 0; flex-shrink: 0; accent-color: var(--yesil); }
+</style>

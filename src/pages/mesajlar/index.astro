@@ -1,0 +1,55 @@
+---
+import Duzen from '../../layouts/Duzen.astro';
+import Ikon from '../../components/Ikon.astro';
+import { sohbetlerim } from '../../lib/sohbet.ts';
+import { gecenZaman } from '../../lib/zaman.ts';
+
+const k = Astro.locals.kullanici!;
+if (k.rol === 'yonetici') return Astro.redirect('/yonetim/sohbetler');
+const liste = sohbetlerim(k.id, k.rol);
+---
+<Duzen baslik="Mesajlar">
+  <div class="bolum-baslik">
+    <div class="yigin">
+      <h1>Mesajlar</h1>
+      <p class="soluk">Bütün yazışmalar Pırıl üzerinden yürür. Telefon numarası, e-posta ya da IBAN paylaşılmaz; böylece ödeme güvencesi ve sorun çözümü iki taraf için de geçerli kalır.</p>
+    </div>
+  </div>
+  {liste.length === 0 ? (
+    <div class="bos">
+      <Ikon ad="mesaj" boyut={36} />
+      <h2>Henüz mesaj yok</h2>
+      <p class="soluk">{k.rol === 'musteri' ? 'Teklif aldığın temizlikçiye talebinin sayfasından “Mesaj yaz” ile soru sorabilirsin.' : 'Teklif verdiğin talebin sayfasından müşteriye “Mesaj yaz” ile ulaşabilirsin.'}</p>
+    </div>
+  ) : (
+    <ul class="sohbetler">
+      {liste.map((s) => {
+        const karsi = k.rol === 'musteri' ? s.temizlikci_ad : s.musteri_ad;
+        return (
+          <li>
+            <a class:list={['sohbet-satir', { yeni: s.okunmamis > 0 }]} href={`/mesajlar/${s.id}`}>
+              <span class="avatar" aria-hidden="true">{karsi.slice(0, 1)}</span>
+              <span class="govde">
+                <span class="satir ara"><strong class="ad">{karsi}</strong><span class="soluk kucuk zaman">{gecenZaman(s.son_mesaj)}</span></span>
+                <span class="onizleme soluk">{s.son_metin ? `${s.son_gonderen === k.id ? 'Sen: ' : ''}${s.son_metin}` : 'Henüz yazışma yok'}</span>
+              </span>
+              {s.okunmamis > 0 && <span class="sayac" aria-label={`${s.okunmamis} okunmamış`}>{s.okunmamis}</span>}
+            </a>
+          </li>
+        );
+      })}
+    </ul>
+  )}
+</Duzen>
+<style>
+  .sohbetler { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .sohbet-satir { display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: var(--kose); background: var(--yuzey); box-shadow: var(--golge); text-decoration: none; color: inherit; min-width: 0; }
+  .sohbet-satir:hover { background: var(--yuzey-2); }
+  .avatar { flex-shrink: 0; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: var(--yesil-zemin); color: var(--yesil); font-family: var(--baslik); font-weight: 800; font-size: 1.125rem; }
+  .govde { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .ad { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .zaman { flex-shrink: 0; white-space: nowrap; }
+  .onizleme { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9375rem; }
+  .yeni .onizleme { color: var(--yazi); font-weight: 600; }
+  .sayac { flex-shrink: 0; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 999px; background: var(--vurgu); color: var(--vurgu-yazi); font-weight: 800; font-size: 0.8125rem; display: grid; place-items: center; }
+</style>

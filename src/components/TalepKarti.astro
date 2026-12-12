@@ -1,0 +1,38 @@
+---
+import Aski from './Aski.astro';
+import Durum from './Durum.astro';
+import Ikon from './Ikon.astro';
+import { HIZMETLER } from '../lib/ortak.ts';
+import type { Talep } from '../lib/pazar.ts';
+import { tlYaz } from '../lib/para.ts';
+import { tarihYaz } from '../lib/zaman.ts';
+
+interface Props { talep: Talep; href: string; gorunum: 'musteri' | 'temizlikci'; ek?: string }
+const { talep: t, href, gorunum, ek } = Astro.props;
+const temiz = t.durum === 'onaylandi';
+---
+<Aski hizmet={t.hizmet} href={href} temiz={temiz}>
+  <Durum slot="durum" durum={t.durum} gorunum={gorunum} />
+  <h3>{HIZMETLER[t.hizmet].ad}</h3>
+  <dl class="bilgi-liste kucuk">
+    <div><dt><Ikon ad="konum" boyut={18} etiket="Yer" /></dt><dd>{t.ilce}, {t.il}</dd></div>
+    <div><dt><Ikon ad="takvim" boyut={18} etiket="Zaman" /></dt><dd>{tarihYaz(t.baslangic)} · {t.sure_saat} saat</dd></div>
+  </dl>
+  <p class="alt-satir">
+    {t.durum === 'acik' && gorunum === 'musteri' && (t.teklif_sayisi > 0 ? <strong>{t.teklif_sayisi} teklif geldi</strong> : <span class="soluk">Henüz teklif yok</span>)}
+    {t.temizlikci_ad && gorunum === 'musteri' && <span>{t.temizlikci_ad}</span>}
+    {t.tutar !== null && <strong class="tutar">{tlYaz(t.tutar)}</strong>}
+    {ek && <span class="soluk">{ek}</span>}
+    {t.plan_id && <span class="duzenli"><Ikon ad="tekrar" boyut={16} /> Düzenli</span>}
+  </p>
+  <Fragment slot="arka">
+    <span>{tarihYaz(t.baslangic, true)} · {t.ilce}</span>
+    {t.temizlikci_ad && gorunum === 'musteri' && <span>{t.temizlikci_ad}</span>}
+  </Fragment>
+</Aski>
+<style>
+  .alt-satir { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; padding-top: 10px; border-top: 2px dashed var(--cizgi); font-size: 0.9375rem; min-height: 36px; }
+  .alt-satir:empty { display: none; }
+  .duzenli { display: inline-flex; align-items: center; gap: 4px; color: var(--yesil); font-weight: 700; font-size: 0.8125rem; }
+  .tutar { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+</style>

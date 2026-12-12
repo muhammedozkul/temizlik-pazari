@@ -1,0 +1,25 @@
+---
+import Ikon from './Ikon.astro';
+import { kontrolAdi, type Talep } from '../lib/pazar.ts';
+import { saatEkle, tarihYaz } from '../lib/zaman.ts';
+interface Props { talep: Talep; adresGoster?: boolean }
+const { talep: t, adresGoster = false } = Astro.props;
+const liste = t.liste ? t.liste.split(',') : [];
+---
+<dl class="bilgi-liste">
+  <div><dt><Ikon ad="takvim" boyut={18} etiket="Zaman" /></dt><dd>{tarihYaz(t.baslangic)} – {saatEkle(t.baslangic, t.sure_saat).slice(11)} <span class="soluk">({t.sure_saat} saat)</span></dd></div>
+  <div><dt><Ikon ad="ev" boyut={18} etiket="Mekân" /></dt><dd>{t.oda_sayisi} oda · {t.metrekare} m²</dd></div>
+  <div><dt><Ikon ad="konum" boyut={18} etiket="Adres" /></dt><dd>{adresGoster ? <>{t.adres}<br /><span class="soluk">{t.ilce}, {t.il}</span></> : <>{t.ilce}, {t.il} <span class="soluk">· açık adres iş kesinleşince görünür</span></>}</dd></div>
+</dl>
+{liste.length > 0 && (
+  <ul class="isaretli-liste" aria-label="İstenen işler">
+    {liste.map((m) => <li>{kontrolAdi(m)}</li>)}
+  </ul>
+)}
+{t.notlar && <p class="not"><strong>Not:</strong> {t.notlar}</p>}
+<style>
+  .isaretli-liste { list-style: none; margin: 0; padding: 12px 0 0; border-top: 2px dashed var(--cizgi); display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); font-size: 0.9375rem; font-weight: 600; }
+  .isaretli-liste li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .isaretli-liste li::before { content: ''; flex-shrink: 0; width: 16px; height: 16px; border: 2px solid var(--yazi); border-radius: 3px; background: var(--vurgu) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231b2826' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 11px no-repeat; }
+  .not { font-size: 0.9375rem; overflow-wrap: break-word; white-space: pre-line; }
+</style>

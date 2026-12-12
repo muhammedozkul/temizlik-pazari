@@ -1,0 +1,13 @@
+---
+import Duzen from '../layouts/Duzen.astro';
+import Ikon from '../components/Ikon.astro';
+const k = Astro.locals.kullanici;
+---
+<Duzen baslik="Bulunamadı">
+  <div class="bos">
+    <Ikon ad="aski" boyut={48} />
+    <h1>Bu kapıda askı yok</h1>
+    <p class="soluk">Aradığın sayfa taşınmış, silinmiş ya da hiç var olmamış olabilir.</p>
+    <a class="dugme" href={k ? (k.rol === 'musteri' ? '/musteri' : k.rol === 'temizlikci' ? '/temizlikci' : '/yonetim') : '/'}>Ana sayfaya dön</a>
+  </div>
+</Duzen>

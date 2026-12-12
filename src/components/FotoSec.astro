@@ -1,0 +1,60 @@
+---
+// Fotoğraf seçici: telefonda kamera ya da galeri açılır. Seçilenler küçük önizleme olarak görünür.
+// Dosyalar formla birlikte gönderilir; sunucu küçültür ve konum bilgisini siler.
+import Ikon from './Ikon.astro';
+interface Props { ad?: string; etiket: string; ipucu?: string; enCok: number; hata?: string | null }
+const { ad = 'foto', etiket, ipucu, enCok, hata } = Astro.props;
+const id = `${ad}-${Math.random().toString(36).slice(2, 8)}`;
+---
+<div class="foto-sec" data-en-cok={enCok}>
+  <span class="etiket">{etiket} <span class="soluk kucuk">(isteğe bağlı, en çok {enCok})</span></span>
+  <label class="foto-dugme" for={id}>
+    <Ikon ad="kamera" boyut={20} />
+    <span class="foto-yazi">Fotoğraf ekle</span>
+  </label>
+  <input class="gizli" id={id} type="file" name={ad} accept="image/jpeg,image/png,image/webp,image/heic,image/heif" multiple aria-describedby={ipucu ? `${id}-ipucu` : undefined} />
+  <ul class="onizleme" aria-live="polite"></ul>
+  {ipucu && <span class="ipucu kucuk soluk" id={`${id}-ipucu`}>{ipucu}</span>}
+  {hata && <span class="alan-hata">{hata}</span>}
+</div>
+<script>
+  document.querySelectorAll<HTMLElement>('.foto-sec').forEach((kap) => {
+    const girdi = kap.querySelector<HTMLInputElement>('input[type=file]')!;
+    const liste = kap.querySelector('.onizleme')!;
+    const yazi = kap.querySelector('.foto-yazi')!;
+    const enCok = Number(kap.dataset.enCok);
+    girdi.addEventListener('change', () => {
+      liste.replaceChildren();
+      let dosyalar = [...(girdi.files ?? [])];
+      if (dosyalar.length > enCok) {
+        // Fazlası atılır: DataTransfer ile ilk N dosya bırakılır.
+        const dt = new DataTransfer();
+        dosyalar.slice(0, enCok).forEach((d) => dt.items.add(d));
+        girdi.files = dt.files;
+        dosyalar = dosyalar.slice(0, enCok);
+      }
+      for (const d of dosyalar) {
+        const li = document.createElement('li');
+        const img = document.createElement('img');
+        img.alt = d.name;
+        img.src = URL.createObjectURL(d);
+        img.onload = () => URL.revokeObjectURL(img.src);
+        img.onerror = () => { li.textContent = d.name; };
+        li.append(img);
+        liste.append(li);
+      }
+      yazi.textContent = dosyalar.length ? `${dosyalar.length} fotoğraf seçildi · değiştir` : 'Fotoğraf ekle';
+    });
+  });
+</script>
+<style>
+  .foto-sec { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .etiket { font-weight: 700; font-size: 0.9375rem; }
+  .foto-dugme { display: inline-flex; align-items: center; gap: 8px; width: fit-content; min-height: 44px; padding: 0 16px; border: 2px dashed var(--cizgi); border-radius: var(--kose-kucuk); font-weight: 700; cursor: pointer; background: var(--yuzey); }
+  .foto-dugme:hover { border-color: var(--yazi-soluk); }
+  .foto-sec:has(input:focus-visible) .foto-dugme { outline: 3px solid var(--odak); outline-offset: 2px; }
+  .onizleme { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+  .onizleme:empty { display: none; }
+  .onizleme li { width: 64px; height: 64px; border-radius: 8px; overflow: hidden; background: var(--yuzey-2); font-size: 0.6875rem; overflow-wrap: anywhere; }
+  .onizleme img { width: 100%; height: 100%; object-fit: cover; display: block; }
+</style>

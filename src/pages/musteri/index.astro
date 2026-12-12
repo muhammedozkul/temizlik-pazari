@@ -1,0 +1,54 @@
+---
+import Duzen from '../../layouts/Duzen.astro';
+import Ikon from '../../components/Ikon.astro';
+import TalepKarti from '../../components/TalepKarti.astro';
+import { musteriTalepleri } from '../../lib/pazar.ts';
+
+const k = Astro.locals.kullanici!;
+const talepler = musteriTalepleri(k.id);
+const aktif = talepler.filter((t) => !['onaylandi', 'iptal'].includes(t.durum));
+const gecmis = talepler.filter((t) => ['onaylandi', 'iptal'].includes(t.durum));
+const onayBekleyen = talepler.filter((t) => t.durum === 'tamamlandi').length;
+---
+<Duzen baslik="Taleplerim">
+  <div class="bolum-baslik">
+    <div class="yigin">
+      <h1>Taleplerim</h1>
+      <p class="soluk">Kapına astığın askılar. Teklifleri görmek ve işi yönetmek için birine dokun.</p>
+    </div>
+    <a class="dugme" href="/musteri/talep/yeni"><Ikon ad="arti" boyut={18} /> Yeni talep</a>
+  </div>
+
+  {onayBekleyen > 0 && (
+    <div class="kutu dikkat" role="status"><Ikon ad="uyari" /><div><strong>{onayBekleyen} iş onayını bekliyor.</strong> Temizlik bittiyse onayla; bir sorun varsa bildir. 48 saat içinde yanıt vermezsen ödeme temizlikçiye aktarılır.</div></div>
+  )}
+
+  {talepler.length === 0 ? (
+    <div class="bos">
+      <Ikon ad="aski" boyut={40} />
+      <h2>İlk askını as</h2>
+      <p class="soluk">Ne temizlenecek, ne zaman, nerede yaz; bölgendeki onaylı temizlikçiler sana teklif göndersin.</p>
+      <a class="dugme" href="/musteri/talep/yeni">Temizlik talebi aç</a>
+    </div>
+  ) : (
+    <>
+      {aktif.length > 0 ? (
+        <section class="yigin" aria-labelledby="aktif-baslik">
+          <h2 id="aktif-baslik">Süren işler</h2>
+          <div class="izgara aski-izgara">{aktif.map((t) => <TalepKarti talep={t} href={`/musteri/talep/${t.id}`} gorunum="musteri" />)}</div>
+        </section>
+      ) : (
+        <p class="soluk">Şu an süren bir talebin yok.</p>
+      )}
+      {gecmis.length > 0 && (
+        <section class="yigin" aria-labelledby="gecmis-baslik">
+          <h2 id="gecmis-baslik">Geçmiş</h2>
+          <div class="izgara aski-izgara">{gecmis.map((t) => <TalepKarti talep={t} href={`/musteri/talep/${t.id}`} gorunum="musteri" />)}</div>
+        </section>
+      )}
+    </>
+  )}
+</Duzen>
+<style>
+  .aski-izgara { row-gap: 24px; }
+</style>

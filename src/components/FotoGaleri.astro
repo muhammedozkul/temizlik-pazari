@@ -1,0 +1,48 @@
+---
+// İşin fotoğrafları türlerine göre: önce / sonra yan yana, sorun ve değerlendirme fotoğrafları ayrı.
+import { FOTO_TURLERI, type Foto, type FotoTuru } from '../lib/foto.ts';
+interface Props { fotolar: Foto[]; silinebilir?: number | null; baslik?: string }
+const { fotolar, silinebilir = null, baslik = 'Fotoğraflar' } = Astro.props;
+const gruplar = (['once', 'sonra', 'sorun', 'yorum'] as FotoTuru[]).map((tur) => ({ tur, liste: fotolar.filter((f) => f.tur === tur) })).filter((g) => g.liste.length);
+---
+{gruplar.length > 0 && (
+  <section class="galeri yigin" aria-label={baslik}>
+    <h3>{baslik}</h3>
+    <div class="gruplar">
+      {gruplar.map((g) => (
+        <div class:list={['grup', g.tur]}>
+          <span class="tur-ad">{FOTO_TURLERI[g.tur].ad}</span>
+          <ul>
+            {g.liste.map((f) => (
+              <li>
+                <a href={`/foto/${f.dosya}`} target="_blank" rel="noopener">
+                  <img src={`/foto/${f.dosya}`} alt={`${FOTO_TURLERI[g.tur].ad} fotoğrafı`} loading="lazy" decoding="async" width="160" height="160" />
+                </a>
+                {silinebilir === f.yukleyen_id && (g.tur === 'once' || g.tur === 'sonra') && (
+                  <form method="post">
+                    <input type="hidden" name="islem" value="foto-sil" />
+                    <input type="hidden" name="foto" value={f.id} />
+                    <button class="sil" type="submit" aria-label="Fotoğrafı sil" title="Sil">×</button>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  </section>
+)}
+<style>
+  .gruplar { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+  .grup { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+  .tur-ad { font-size: 0.8125rem; font-weight: 800; font-family: var(--baslik); font-stretch: 118%; }
+  .once .tur-ad { color: var(--yazi-soluk); }
+  .sonra .tur-ad { color: var(--yesil); }
+  .sorun .tur-ad { color: var(--kirmizi); }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); }
+  li { position: relative; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--yuzey-2); }
+  img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  form { position: absolute; top: 4px; right: 4px; }
+  .sil { width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgb(0 0 0 / 0.6); color: #fff; font-size: 1.125rem; line-height: 1; cursor: pointer; }
+</style>

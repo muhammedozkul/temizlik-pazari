@@ -1,0 +1,124 @@
+---
+import Duzen from '../../../layouts/Duzen.astro';
+import Alan from '../../../components/Alan.astro';
+import FormHatasi from '../../../components/FormHatasi.astro';
+import Ikon from '../../../components/Ikon.astro';
+import { formIsle } from '../../../lib/form.ts';
+import { HIZMETLER, KONTROL_LISTESI, KURAL } from '../../../lib/ortak.ts';
+import { ilceListesi, talepOlustur } from '../../../lib/pazar.ts';
+import { alanHatasi } from '../../../lib/yardimci.ts';
+import { simdiMetin } from '../../../lib/zaman.ts';
+
+const k = Astro.locals.kullanici!;
+const sonuc = await formIsle(Astro, (f) => {
+  const id = talepOlustur(k.id, {
+    hizmet: f.metin('hizmet', 20),
+    ilceId: f.sayi('ilce'),
+    adres: f.metin('adres', 400),
+    odaSayisi: f.sayi('oda'),
+    metrekare: f.sayi('metrekare'),
+    tarih: f.metin('tarih', 10),
+    saat: f.metin('saat', 5),
+    sureSaat: f.sayi('sure'),
+    liste: f.liste('liste'),
+    notlar: f.metin('notlar', 1000),
+  });
+  return { git: `/musteri/talep/${id}`, mesaj: 'Askın kapıda! Bölgendeki temizlikçiler teklif vermeye başlayabilir.' };
+});
+if (sonuc instanceof Response) return sonuc;
+const h = (a: string) => alanHatasi(sonuc, a);
+const e = sonuc?.eski ?? {};
+const seciliListe = new Set(sonuc ? (e.liste ?? '').split(',') : ['mutfak', 'banyo', 'zemin', 'toz']);
+
+const ilceler = ilceListesi();
+const iller = [...new Set(ilceler.map((i) => i.il))];
+const bugun = simdiMetin().slice(0, 10);
+const enGec = simdiMetin(new Date(Date.now() + KURAL.enGecGun * 86_400_000)).slice(0, 10);
+const saatler: string[] = [];
+for (let s = 7; s <= 20; s++) for (const d of ['00', '30']) if (!(s === 20 && d === '30')) saatler.push(`${String(s).padStart(2, '0')}:${d}`);
+const sureler = Array.from({ length: KURAL.sureSaat.cok - KURAL.sureSaat.en + 1 }, (_, i) => i + KURAL.sureSaat.en);
+---
+<Duzen baslik="Yeni temizlik talebi">
+  <a class="geri-bag" href="/musteri"><Ikon ad="geri" boyut={18} /> Taleplerim</a>
+  <div class="yigin">
+    <h1>Yeni temizlik talebi</h1>
+    <p class="soluk">Ne kadar net yazarsan teklifler o kadar doğru olur. Adresin yalnız seçtiğin temizlikçiye, ödemeden sonra görünür.</p>
+  </div>
+  <FormHatasi sonuc={sonuc} alanlar={['hizmet', 'ilce', 'adres', 'oda', 'metrekare', 'tarih', 'saat', 'sure']} />
+  <form method="post" class="yigin-buyuk" id="talep-formu">
+    <fieldset class="kart yigin">
+      <legend><h2>Ne temizlenecek?</h2></legend>
+      <div class="secim" role="radiogroup" aria-label="Hizmet türü">
+        {Object.entries(HIZMETLER).map(([kod, x]) => (
+          <label><input type="radio" name="hizmet" value={kod} required checked={(e.hizmet ?? 'ev') === kod} /><Ikon ad={x.ikon} boyut={24} />{x.ad}</label>
+        ))}
+      </div>
+      {h('hizmet') && <span class="alan-hata">{h('hizmet')}</span>}
+      <div class="form-izgara">
+        <Alan ad="oda" etiket="Oda sayısı" ipucu="Salon dahil (3+1 için 4)" hata={h('oda')}>
+          <input id="oda" name="oda" type="number" inputmode="numeric" min="1" max="15" required value={e.oda ?? '3'} />
+        </Alan>
+        <Alan ad="metrekare" etiket="Metrekare" hata={h('metrekare')}>
+          <input id="metrekare" name="metrekare" type="number" inputmode="numeric" min="10" max="2000" required value={e.metrekare ?? ''} placeholder="ör. 110" />
+        </Alan>
+      </div>
+      <div class="alan">
+        <span class="etiket">Yapılmasını istediğin işler</span>
+        <div class="kontrol">
+          {Object.entries(KONTROL_LISTESI).map(([kod, ad]) => (
+            <label><input type="checkbox" name="liste" value={kod} checked={seciliListe.has(kod)} />{ad}</label>
+          ))}
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset class="kart yigin">
+      <legend><h2>Ne zaman?</h2></legend>
+      <div class="form-izgara">
+        <Alan ad="tarih" etiket="Tarih" hata={h('tarih')}>
+          <input id="tarih" name="tarih" type="date" min={bugun} max={enGec} required value={e.tarih ?? ''} />
+        </Alan>
+        <Alan ad="saat" etiket="Başlangıç saati" hata={h('saat')}>
+          <select id="saat" name="saat" required>
+            {saatler.map((s) => <option selected={(e.saat ?? '10:00') === s}>{s}</option>)}
+          </select>
+        </Alan>
+        <Alan ad="sure" etiket="Tahmini süre" hata={h('sure')}>
+          <select id="sure" name="sure" required>
+            {sureler.map((s) => <option value={s} selected={Number(e.sure ?? 4) === s}>{s} saat</option>)}
+          </select>
+        </Alan>
+      </div>
+    </fieldset>
+
+    <fieldset class="kart yigin">
+      <legend><h2>Nerede?</h2></legend>
+      <Alan ad="ilce" etiket="İlçe" hata={h('ilce')}>
+        <select id="ilce" name="ilce" required>
+          <option value="">İlçe seç</option>
+          {iller.map((il) => (
+            <optgroup label={il}>
+              {ilceler.filter((i) => i.il === il).map((i) => <option value={i.id} selected={e.ilce === String(i.id)}>{i.ad}</option>)}
+            </optgroup>
+          ))}
+        </select>
+      </Alan>
+      <Alan ad="adres" etiket="Açık adres" ipucu="Mahalle, sokak, bina ve daire no. Yalnız seçtiğin temizlikçi görür." hata={h('adres')}>
+        <textarea id="adres" name="adres" required maxlength="300" rows="3">{e.adres ?? ''}</textarea>
+      </Alan>
+      <Alan ad="notlar" etiket="Notların (isteğe bağlı)" ipucu="Evcil hayvan, malzeme durumu, anahtar teslimi gibi.">
+        <textarea id="notlar" name="notlar" maxlength="1000" rows="3">{e.notlar ?? ''}</textarea>
+      </Alan>
+    </fieldset>
+
+    <div class="satir">
+      <button class="dugme" type="submit"><Ikon ad="aski" boyut={18} /> Askıyı as</button>
+      <a class="dugme ikincil" href="/musteri">Vazgeç</a>
+    </div>
+  </form>
+</Duzen>
+<style>
+  fieldset { border: 0; margin: 0; min-width: 0; }
+  legend { padding: 0; margin-bottom: 4px; float: left; width: 100%; }
+  legend + * { clear: both; }
+</style>

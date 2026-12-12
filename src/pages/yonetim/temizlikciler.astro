@@ -1,0 +1,108 @@
+---
+import { telefonYaz } from '../../lib/oturum.ts';
+import Duzen from '../../layouts/Duzen.astro';
+import FormHatasi from '../../components/FormHatasi.astro';
+import Ikon from '../../components/Ikon.astro';
+import Yildiz from '../../components/Yildiz.astro';
+import { formIsle, kimlik } from '../../lib/form.ts';
+import { KullaniciHatasi } from '../../lib/hata.ts';
+import { HIZMETLER, hizmetMi, listeCoz } from '../../lib/ortak.ts';
+import { tlYaz } from '../../lib/para.ts';
+import { hesapDurumu, temizlikciler, temizlikciOnayla, temizlikciReddet } from '../../lib/yonetim.ts';
+import { gecenZaman } from '../../lib/zaman.ts';
+
+const k = Astro.locals.kullanici!;
+const FILTRELER = { bekliyor: 'Onay bekleyen', onayli: 'Onaylı', reddedildi: 'Reddedilen', hepsi: 'Hepsi' } as const;
+const istenen = Astro.url.searchParams.get('onay') ?? 'bekliyor';
+const filtre = (Object.hasOwn(FILTRELER, istenen) ? istenen : 'bekliyor') as keyof typeof FILTRELER;
+const geri = `/yonetim/temizlikciler?onay=${filtre}`;
+
+const sonuc = await formIsle(Astro, (f) => {
+  const id = kimlik(f.metin('id', 12));
+  switch (f.metin('islem')) {
+    case 'onayla': temizlikciOnayla(id); return { git: geri, mesaj: 'Temizlikçi onaylandı; artık teklif verebilir.' };
+    case 'reddet': temizlikciReddet(id, f.metin('neden', 300)); return { git: geri, mesaj: 'Profil reddedildi; temizlikçi nedeni görecek.', tur: 'bilgi' };
+    case 'askiya': hesapDurumu(k.id, id, 'askida'); return { git: geri, mesaj: 'Hesap askıya alındı; bekleyen teklifleri geri çekildi.', tur: 'bilgi' };
+    case 'etkinlestir': hesapDurumu(k.id, id, 'aktif'); return { git: geri, mesaj: 'Hesap yeniden etkin.' };
+    default: throw new KullaniciHatasi('Bilinmeyen işlem.');
+  }
+});
+if (sonuc instanceof Response) return sonuc;
+const liste = temizlikciler(filtre);
+const sayac = Object.fromEntries(Object.keys(FILTRELER).map((f) => [f, f === filtre ? liste.length : temizlikciler(f as keyof typeof FILTRELER).length]));
+---
+<Duzen baslik="Temizlikçiler">
+  <div class="yigin">
+    <h1>Temizlikçiler</h1>
+    <p class="soluk">Profili incele; kimlik ve referans kontrolünü yaptıktan sonra onayla.</p>
+  </div>
+  <nav class="sekmeler" aria-label="Onay durumu">
+    {Object.entries(FILTRELER).map(([kod, ad]) => <a href={`?onay=${kod}`} aria-current={kod === filtre ? 'page' : undefined}>{ad} <span class="sayac">{sayac[kod]}</span></a>)}
+  </nav>
+  <FormHatasi sonuc={sonuc} />
+  {liste.length === 0 ? (
+    <div class="bos"><Ikon ad="kalkan" boyut={36} /><p class="soluk">{filtre === 'bekliyor' ? 'Onay bekleyen temizlikçi yok. Yeni başvurular burada görünecek.' : 'Bu listede kimse yok.'}</p></div>
+  ) : (
+    <ul class="liste">
+      {liste.map((t) => (
+        <li class="kart yigin">
+          <div class="satir ara">
+            <div class="yigin kisi">
+              <h2>{t.ad}</h2>
+              <span class="soluk kucuk">{t.eposta} · {telefonYaz(t.telefon)} · {gecenZaman(t.olusturma)} katıldı</span>
+            </div>
+            <div class="satir">
+              {t.durum === 'askida' && <span class="rozet kirmizi">Askıda</span>}
+              {t.onay === 'bekliyor' && <span class="rozet sari">Onay bekliyor</span>}
+              {t.onay === 'onayli' && <span class="rozet yesil">Onaylı</span>}
+              {t.onay === 'reddedildi' && <span class="rozet notr">Reddedildi</span>}
+            </div>
+          </div>
+          {t.hakkinda ? <p class="hakkinda">{t.hakkinda}</p> : <p class="soluk">Profilini henüz doldurmadı.</p>}
+          <p class="kucuk">
+            <strong>{t.deneyim_yil} yıl</strong> · saatlik <strong>{tlYaz(t.saat_ucreti)}</strong> · {listeCoz(t.hizmetler, hizmetMi).map((h) => HIZMETLER[h].ad).join(', ') || 'hizmet seçmemiş'}
+            {t.onay === 'onayli' && <> · <Yildiz ortalama={t.ortalama} kucuk /> · {t.is_sayisi} iş</>}
+          </p>
+          {t.ilceler && <p class="kucuk soluk ilceler">Bölgeler: {t.ilceler}</p>}
+          {t.red_nedeni && t.onay === 'reddedildi' && <p class="kucuk">Red nedeni: {t.red_nedeni}</p>}
+          <div class="satir islemler">
+            {t.onay !== 'onayli' && t.hakkinda && (
+              <form method="post"><input type="hidden" name="id" value={t.id} /><input type="hidden" name="islem" value="onayla" /><button class="dugme yesil kucuk" type="submit">Onayla</button></form>
+            )}
+            {t.onay === 'bekliyor' && t.hakkinda && (
+              <details class="reddet">
+                <summary class="dugme ikincil kucuk">Reddet</summary>
+                <form method="post" class="yigin">
+                  <input type="hidden" name="id" value={t.id} /><input type="hidden" name="islem" value="reddet" />
+                  <label class="kucuk" for={`neden-${t.id}`}>Neden (temizlikçi görecek)</label>
+                  <textarea id={`neden-${t.id}`} name="neden" required minlength="5" maxlength="300" rows="2"></textarea>
+                  <button class="dugme tehlike kucuk" type="submit">Reddi gönder</button>
+                </form>
+              </details>
+            )}
+            {t.onay === 'onayli' && <a class="dugme ikincil kucuk" href={`/temizlikciler/${t.id}`}>Vitrini</a>}
+            <form method="post" class="sag">
+              <input type="hidden" name="id" value={t.id} />
+              <input type="hidden" name="islem" value={t.durum === 'askida' ? 'etkinlestir' : 'askiya'} />
+              <button class:list={['dugme', 'kucuk', t.durum === 'askida' ? 'ikincil' : 'tehlike']} type="submit">{t.durum === 'askida' ? 'Askıdan çıkar' : 'Askıya al'}</button>
+            </form>
+          </div>
+        </li>
+      ))}
+    </ul>
+  )}
+</Duzen>
+<style>
+  .liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+  .liste .kart { gap: 12px; }
+  .kisi { gap: 2px; min-width: 0; }
+  .kisi span { overflow-wrap: anywhere; }
+  .hakkinda { white-space: pre-line; overflow-wrap: break-word; max-width: 75ch; }
+  .ilceler { overflow-wrap: break-word; }
+  .islemler { align-items: flex-start; }
+  .sag { margin-left: auto; }
+  .reddet summary { list-style: none; }
+  .reddet summary::-webkit-details-marker { display: none; }
+  .reddet[open] { flex-basis: 100%; order: 5; }
+  .reddet[open] summary { margin-bottom: 8px; }
+</style>

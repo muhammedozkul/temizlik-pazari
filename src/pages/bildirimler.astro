@@ -1,0 +1,59 @@
+---
+import Duzen from '../layouts/Duzen.astro';
+import Ikon from '../components/Ikon.astro';
+import { bildirimAc, bildirimListesi, hepsiniOku } from '../lib/bildirim.ts';
+import { formIsle, kimlik } from '../lib/form.ts';
+import { guvenliYol } from '../lib/yardimci.ts';
+import { gecenZaman } from '../lib/zaman.ts';
+
+const k = Astro.locals.kullanici!;
+const sonuc = await formIsle(Astro, (f) => {
+  if (f.metin('islem') === 'hepsi') {
+    hepsiniOku(k.id);
+    return { git: '/bildirimler' };
+  }
+  const yol = bildirimAc(k.id, kimlik(f.metin('id')));
+  return { git: guvenliYol(yol, '/bildirimler') };
+});
+if (sonuc instanceof Response) return sonuc;
+const liste = bildirimListesi(k.id);
+const okunmamis = liste.filter((b) => !b.okundu).length;
+---
+<Duzen baslik="Bildirimler">
+  <div class="bolum-baslik">
+    <div class="yigin">
+      <h1>Bildirimler</h1>
+      <p class="soluk">{okunmamis > 0 ? `${okunmamis} okunmamış bildirimin var.` : 'Hepsini okudun.'}</p>
+    </div>
+    {okunmamis > 0 && <form method="post"><input type="hidden" name="islem" value="hepsi" /><button class="dugme ikincil kucuk" type="submit"><Ikon ad="onay" boyut={16} /> Hepsini okundu say</button></form>}
+  </div>
+  {liste.length === 0 ? (
+    <div class="bos"><Ikon ad="zil" boyut={36} /><h2>Henüz bildirim yok</h2><p class="soluk">Teklif, mesaj, ödeme ve hatırlatmalar burada görünecek.</p></div>
+  ) : (
+    <ol class="bildirimler">
+      {liste.map((b) => (
+        <li>
+          <form method="post">
+            <input type="hidden" name="id" value={b.id} />
+            <button type="submit" class:list={['bildirim', { yeni: !b.okundu }]}>
+              <span class="nokta" aria-hidden="true"></span>
+              <span class="metin">{b.metin}</span>
+              <span class="zaman soluk kucuk">{gecenZaman(b.olusturma)}{!b.okundu && <span class="gizli"> · okunmamış</span>}</span>
+            </button>
+          </form>
+        </li>
+      ))}
+    </ol>
+  )}
+</Duzen>
+<style>
+  .bildirimler { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; background: var(--cizgi); border-radius: var(--kose); overflow: hidden; box-shadow: var(--golge); }
+  .bildirim { width: 100%; display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; gap: 4px 14px; align-items: baseline; padding: 14px 16px; border: 0; background: var(--yuzey); color: var(--yazi-soluk); font: inherit; text-align: left; cursor: pointer; }
+  .bildirim:hover { background: var(--yuzey-2); }
+  .bildirim.yeni { color: var(--yazi); font-weight: 600; }
+  .nokta { width: 10px; height: 10px; border-radius: 50%; align-self: center; }
+  .yeni .nokta { background: var(--vurgu); box-shadow: 0 0 0 2px var(--vurgu-koyu); }
+  .metin { overflow-wrap: break-word; }
+  .zaman { white-space: nowrap; font-weight: 400; }
+  @media (max-width: 479px) { .bildirim { grid-template-columns: 10px minmax(0, 1fr); } .zaman { grid-column: 2; } }
+</style>

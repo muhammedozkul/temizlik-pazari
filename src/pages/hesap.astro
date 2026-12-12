@@ -1,0 +1,61 @@
+---
+import { telefonYaz } from '../lib/oturum.ts';
+import Duzen from '../layouts/Duzen.astro';
+import Alan from '../components/Alan.astro';
+import FormHatasi from '../components/FormHatasi.astro';
+import { formIsle } from '../lib/form.ts';
+import { hesapGuncelle, sifreDegistir } from '../lib/oturum.ts';
+import { alanHatasi } from '../lib/yardimci.ts';
+
+const k = Astro.locals.kullanici;
+if (!k) return Astro.redirect('/giris?sonra=/hesap');
+
+const sonuc = await formIsle(Astro, (f) => {
+  if (f.metin('islem') === 'sifre') {
+    sifreDegistir(k.id, f.metin('eski_sifre', 200), f.metin('yeni_sifre', 200));
+    return { git: '/hesap', mesaj: 'Şifren değişti.' };
+  }
+  hesapGuncelle(k.id, f.metin('ad', 80), f.metin('telefon', 30));
+  return { git: '/hesap', mesaj: 'Bilgilerin kaydedildi.' };
+});
+if (sonuc instanceof Response) return sonuc;
+const h = (a: string) => alanHatasi(sonuc, a);
+const e = sonuc?.eski ?? {};
+const sifreFormu = e.islem === 'sifre';
+---
+<Duzen baslik="Hesabım">
+  <h1>Hesabım</h1>
+  <div class="izgara">
+    <section class="kart yigin">
+      <h2>Bilgilerin</h2>
+      {!sifreFormu && <FormHatasi sonuc={sonuc} alanlar={['ad', 'telefon']} />}
+      <form method="post" class="yigin">
+        <input type="hidden" name="islem" value="bilgi" />
+        <Alan ad="eposta" etiket="E-posta" ipucu="E-posta adresi değiştirilemez.">
+          <input id="eposta" value={k.eposta} disabled />
+        </Alan>
+        <Alan ad="ad" etiket="Ad soyad" hata={sifreFormu ? null : h('ad')}>
+          <input id="ad" name="ad" autocomplete="name" required value={(!sifreFormu && e.ad) || k.ad} />
+        </Alan>
+        <Alan ad="telefon" etiket="Cep telefonu" hata={sifreFormu ? null : h('telefon')}>
+          <input id="telefon" name="telefon" type="tel" autocomplete="tel" required value={(!sifreFormu && e.telefon) || telefonYaz(k.telefon)} />
+        </Alan>
+        <button class="dugme" type="submit">Bilgilerimi kaydet</button>
+      </form>
+    </section>
+    <section class="kart yigin">
+      <h2>Şifre</h2>
+      {sifreFormu && <FormHatasi sonuc={sonuc} alanlar={['eski', 'sifre']} />}
+      <form method="post" class="yigin">
+        <input type="hidden" name="islem" value="sifre" />
+        <Alan ad="eski" etiket="Şu anki şifren" hata={sifreFormu ? h('eski') : null}>
+          <input id="eski" name="eski_sifre" type="password" autocomplete="current-password" required />
+        </Alan>
+        <Alan ad="yeni_sifre" etiket="Yeni şifre" ipucu="En az 8 karakter." hata={sifreFormu ? h('sifre') : null}>
+          <input id="yeni_sifre" name="yeni_sifre" type="password" autocomplete="new-password" minlength="8" required />
+        </Alan>
+        <button class="dugme ikincil" type="submit">Şifremi değiştir</button>
+      </form>
+    </section>
+  </div>
+</Duzen>

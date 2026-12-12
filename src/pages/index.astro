@@ -1,0 +1,126 @@
+---
+import Duzen from '../layouts/Duzen.astro';
+import Aski from '../components/Aski.astro';
+import Ikon from '../components/Ikon.astro';
+import { ANA_SAYFA } from '../lib/oturum.ts';
+import { komisyonBinde } from '../lib/pazar.ts';
+
+const k = Astro.locals.kullanici;
+if (k) return Astro.redirect(ANA_SAYFA[k.rol]);
+const komisyon = (komisyonBinde() / 10).toLocaleString('tr-TR');
+---
+<Duzen baslik="Pırıl">
+  <section class="kahraman">
+    <div class="kahraman-metin yigin">
+      <h1>Kapına askıyı as, temizlikçin gelsin.</h1>
+      <p class="giris">Ne temizlenecek, ne zaman, nerede: yaz ve gönder. Bölgendeki onaylı temizlikçiler teklif versin, sen birini seç. Ödemen iş bitip sen onaylayana kadar bizde emanette durur.</p>
+      <div class="satir">
+        <a class="dugme" href="/kayit?rol=musteri">Temizlik talebi aç</a>
+        <a class="dugme ikincil" href="/temizlikci-ol">Temizlikçi olarak katıl</a>
+      </div>
+      <p class="soluk kucuk">Hesabın var mı? <a href="/giris">Giriş yap</a></p>
+    </div>
+    <div class="kahraman-aski">
+      <Aski hizmet="ev">
+        <span slot="durum" class="rozet sari">3 teklif geldi</span>
+        <h2>Ev temizliği</h2>
+        <p class="soluk">Kadıköy · Cumartesi 10:00 · 4 saat</p>
+        <ul class="ornek-liste">
+          <li class="isaretli">Mutfak ve tezgâh</li>
+          <li class="isaretli">Banyo ve tuvalet</li>
+          <li class="isaretli">Camların içi</li>
+          <li>Ütü</li>
+        </ul>
+      </Aski>
+    </div>
+  </section>
+
+  <section class="adimlar" aria-labelledby="nasil">
+    <h2 id="nasil">Nasıl çalışır?</h2>
+    <div class="adim-izgara">
+      <div class="adim">
+        <Ikon ad="aski" boyut={28} />
+        <h3>Askını as</h3>
+        <p class="soluk">Hizmet türünü, tarihi ve yapılmasını istediğin işleri işaretle. Adresin yalnız seçtiğin temizlikçiye görünür.</p>
+      </div>
+      <div class="adim">
+        <Ikon ad="mesaj" boyut={28} />
+        <h3>Teklifleri karşılaştır</h3>
+        <p class="soluk">Her teklifin yanında temizlikçinin özen, dakiklik ve iletişim puanları, tamamladığı iş sayısı var.</p>
+      </div>
+      <div class="adim">
+        <Ikon ad="kalkan" boyut={28} />
+        <h3>İş bitince onayla</h3>
+        <p class="soluk">Ödeme emanette bekler. Sen “temiz” diyene kadar temizlikçiye geçmez; bir sorun olursa biz devreye gireriz.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="ozellikler" aria-labelledby="neler">
+    <h2 id="neler">Bir kere değil, her hafta işine yarar</h2>
+    <ul class="ozellik-izgara">
+      <li class="ozellik sari">
+        <span class="ozellik-ikon"><Ikon ad="simsek" boyut={24} /></span>
+        <h3>Beklemeden ayır</h3>
+        <p class="soluk">O saatte müsait temizlikçileri liste fiyatıyla gör, teklif beklemeden hemen ayır.</p>
+      </li>
+      <li class="ozellik yesil">
+        <span class="ozellik-ikon"><Ikon ad="tekrar" boyut={24} /></span>
+        <h3>Düzenli temizlik</h3>
+        <p class="soluk">Beğendiğin temizlikçi her hafta, iki haftada ya da dört haftada bir gelsin. Ziyaretler kendiliğinden açılır.</p>
+      </li>
+      <li class="ozellik mavi">
+        <span class="ozellik-ikon"><Ikon ad="kamera" boyut={24} /></span>
+        <h3>Önce ve sonra</h3>
+        <p class="soluk">Temizlikçin işten önce ve sonra fotoğraf ekler; sen de değerlendirmene fotoğraf koyabilirsin.</p>
+      </li>
+      <li class="ozellik kirmizi">
+        <span class="ozellik-ikon"><Ikon ad="mesaj" boyut={24} /></span>
+        <h3>Numaran sende kalır</h3>
+        <p class="soluk">Bütün yazışma site içinde. Telefonun paylaşılmaz, bir sorun olursa konuşma kaydı elimizde olur.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section class="temizlikci-cagri kart">
+    <div class="yigin">
+      <h2>Temizlik yapıyorsan işini büyüt.</h2>
+      <p class="soluk">Bölgeni ve saat ücretini sen belirle, istediğin talebe teklif ver. Kazancın iş onaylanınca hesabına geçer; platform payı %{komisyon}.</p>
+    </div>
+    <a class="dugme ikincil" href="/temizlikci-ol">Profilini oluştur</a>
+  </section>
+</Duzen>
+
+<style>
+  .kahraman { display: grid; gap: 48px; align-items: center; padding: 8px 0 16px; }
+  @media (min-width: 860px) { .kahraman { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); padding: 32px 0; } }
+  .kahraman h1 { font-size: clamp(2.25rem, 1.4rem + 4vw, 4rem); max-width: 14ch; }
+  .giris { font-size: 1.125rem; max-width: 52ch; }
+  .kahraman-aski { width: min(100%, 340px); justify-self: center; rotate: 3deg; }
+  @media (prefers-reduced-motion: no-preference) {
+    .kahraman-aski { animation: sallan 1.6s 0.2s cubic-bezier(.3, .7, .3, 1) both; transform-origin: 50% 0; }
+    @keyframes sallan { 0% { rotate: -6deg; } 45% { rotate: 6deg; } 75% { rotate: 1.5deg; } 100% { rotate: 3deg; } }
+  }
+  .kahraman-aski h2 { font-size: 1.5rem; }
+  .ornek-liste { list-style: none; margin: 4px 0 0; padding: 12px 0 0; border-top: 2px dashed var(--cizgi); display: grid; gap: 8px; }
+  .ornek-liste li { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+  .ornek-liste li::before { content: ''; width: 18px; height: 18px; border: 2px solid var(--yazi); border-radius: 3px; flex-shrink: 0; }
+  .ornek-liste li.isaretli::before { background: var(--vurgu) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231b2826' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 13px no-repeat; }
+  .ornek-liste li:not(.isaretli) { color: var(--yazi-soluk); }
+  .adimlar { display: flex; flex-direction: column; gap: 24px; }
+  .adim-izgara { display: grid; gap: 32px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+  .adim { display: flex; flex-direction: column; gap: 8px; }
+  .adim > svg { color: var(--yesil); margin-bottom: 4px; }
+  .ozellikler { display: flex; flex-direction: column; gap: 24px; }
+  .ozellik-izgara { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+  .ozellik { display: flex; flex-direction: column; gap: 8px; padding: 24px; border-radius: var(--kose); background: var(--yuzey); box-shadow: var(--golge); position: relative; overflow: hidden; }
+  /* Askı kulağına gönderme: kartın üstünde delikli kısa sap */
+  .ozellik::before { content: ''; position: absolute; top: 0; left: 24px; width: 40px; height: 6px; border-radius: 0 0 6px 6px; background: var(--ton); }
+  .ozellik-ikon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--ton-zemin); color: var(--ton); margin-bottom: 4px; }
+  .ozellik.sari { --ton: var(--vurgu-koyu); --ton-zemin: var(--sari-zemin); }
+  .ozellik.yesil { --ton: var(--yesil); --ton-zemin: var(--yesil-zemin); }
+  .ozellik.mavi { --ton: var(--mavi); --ton-zemin: var(--mavi-zemin); }
+  .ozellik.kirmizi { --ton: var(--kirmizi); --ton-zemin: var(--kirmizi-zemin); }
+  .temizlikci-cagri { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 20px; border-left: 6px solid var(--yesil); }
+  .temizlikci-cagri p { max-width: 60ch; }
+</style>

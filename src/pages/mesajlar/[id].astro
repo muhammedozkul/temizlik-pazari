@@ -1,0 +1,147 @@
+---
+import Duzen from '../../layouts/Duzen.astro';
+import FormHatasi from '../../components/FormHatasi.astro';
+import Ikon from '../../components/Ikon.astro';
+import { formIsle, kimlik } from '../../lib/form.ts';
+import { KullaniciHatasi } from '../../lib/hata.ts';
+import { GIZLI, isaretKaldir, mesajGonder, mesajlar, sohbetGetir } from '../../lib/sohbet.ts';
+import { talepGetir } from '../../lib/pazar.ts';
+import { HIZMETLER } from '../../lib/ortak.ts';
+import { tarihYaz } from '../../lib/zaman.ts';
+
+const k = Astro.locals.kullanici!;
+let s;
+try {
+  s = sohbetGetir(k.id, k.rol, kimlik(Astro.params.id));
+} catch {
+  return new Response(null, { status: 404 });
+}
+const yonetici = k.rol === 'yonetici';
+const talepNo = Number(Astro.url.searchParams.get('talep')) || null;
+const yol = `/mesajlar/${s.id}${talepNo ? `?talep=${talepNo}` : ''}`;
+
+const sonuc = await formIsle(Astro, (f) => {
+  if (f.metin('islem') === 'isaret' && yonetici) {
+    isaretKaldir(s.id);
+    return { git: yol, mesaj: 'İşaret kaldırıldı.' };
+  }
+  if (yonetici) throw new KullaniciHatasi('Yönetim sohbetlere yazamaz, yalnız okur.');
+  const gizlendi = mesajGonder(k.id, s.id, f.metin('metin', 1200), talepNo);
+  // Uyarı yazma kutusunun yanında gösterilir (sohbet en alta kaydığı için üstteki bildirim görünmezdi).
+  return { git: `/mesajlar/${s.id}?${new URLSearchParams({ ...(talepNo ? { talep: String(talepNo) } : {}), ...(gizlendi ? { gizlendi: '1' } : {}) })}#son` };
+});
+if (sonuc instanceof Response) return sonuc;
+
+const liste = mesajlar(s.id, yonetici ? null : k.id);
+const karsi = yonetici ? `${s.musteri_ad} · ${s.temizlikci_ad}` : k.rol === 'musteri' ? s.temizlikci_ad : s.musteri_ad;
+const ilgiliTalep = talepNo ? talepGetir(talepNo) : undefined;
+const talepGoster = ilgiliTalep && (yonetici || ilgiliTalep.musteri_id === s.musteri_id) ? ilgiliTalep : undefined;
+const talepYolu = (id: number) => (k.rol === 'temizlikci' ? `/temizlikci/talep/${id}` : k.rol === 'musteri' ? `/musteri/talep/${id}` : `/yonetim/talepler`);
+const gonderenAd = (id: number) => (id === s.musteri_id ? s.musteri_ad : s.temizlikci_ad);
+const parcala = (m: string) => m.split(GIZLI);
+---
+<Duzen baslik={`Mesajlar · ${karsi}`}>
+  <a class="geri-bag" href={yonetici ? '/yonetim/sohbetler' : '/mesajlar'}><Ikon ad="geri" boyut={18} /> {yonetici ? 'Sohbetler' : 'Mesajlar'}</a>
+  <div class="sohbet-kap">
+    <header class="sohbet-ust">
+      <span class="avatar" aria-hidden="true">{karsi.slice(0, 1)}</span>
+      <div class="yigin-dar">
+        <h1>{karsi}</h1>
+        {talepGoster && (
+          <a class="kucuk" href={talepYolu(talepGoster.id)}>{HIZMETLER[talepGoster.hizmet].ad} · {talepGoster.ilce} · {tarihYaz(talepGoster.baslangic, true)}</a>
+        )}
+      </div>
+    </header>
+
+    {yonetici && (
+      <div class:list={['kutu', s.isaretli ? 'dikkat' : 'bilgi']}>
+        <Ikon ad={s.isaretli ? 'bayrak' : 'goz'} />
+        <div class="yigin-dar">
+          <span>{s.isaretli ? 'Bu sohbette iletişim bilgisi paylaşma denemesi var. Gizlenen asıl metinler sarı arka planla gösteriliyor.' : 'Yönetim görünümü: yalnız okuma.'}</span>
+          {s.isaretli ? (
+            <form method="post"><input type="hidden" name="islem" value="isaret" /><button class="dugme ikincil kucuk" type="submit">İncelendi, işareti kaldır</button></form>
+          ) : null}
+        </div>
+      </div>
+    )}
+
+    <ol class="mesaj-liste" aria-label="Mesajlar">
+      {liste.length === 0 && <li class="ilk soluk">İlk mesajı sen yaz. Saat, adres ayrıntısı ya da yapılacak işler hakkında soru sorabilirsin.</li>}
+      {liste.map((m, i) => {
+        const benim = m.gonderen_id === k.id;
+        return (
+          <li class:list={['mesaj', { benim, karsi: !benim }]} id={i === liste.length - 1 ? 'son' : undefined}>
+            {yonetici && <span class="kim kucuk">{gonderenAd(m.gonderen_id)}</span>}
+            <p>{parcala(m.metin).map((p, j) => (<>{j > 0 && <span class="gizli-parca" title="İletişim bilgisi gizlendi">gizlendi</span>}{p}</>))}</p>
+            {yonetici && m.ham_metin && <p class="ham kucuk"><strong>Asıl metin:</strong> {m.ham_metin}</p>}
+            <span class="zaman">{tarihYaz(m.olusturma, true)}</span>
+          </li>
+        );
+      })}
+    </ol>
+
+    {!yonetici && (
+      <form method="post" class="yaz">
+        <FormHatasi sonuc={sonuc} />
+        {Astro.url.searchParams.get('gizlendi') === '1' && !sonuc && (
+          <div class="kutu dikkat" role="status"><Ikon ad="kilit" /><div><strong>Son mesajındaki iletişim bilgisi gizlendi.</strong> Telefon, e-posta, IBAN ya da başka uygulama üzerinden anlaşmak kurallara aykırı; ödeme güvencesi ve sorun çözümü yalnız Pırıl içinde geçerli.</div></div>
+        )}
+        <label class="gizli" for="metin">Mesajın</label>
+        <textarea id="metin" name="metin" rows="2" maxlength="1000" required placeholder="Mesaj yaz…">{sonuc?.eski.metin ?? ''}</textarea>
+        <button class="dugme" type="submit" aria-label="Gönder"><Ikon ad="gonder" boyut={20} /><span class="gonder-yazi">Gönder</span></button>
+        <p class="kural kucuk soluk"><Ikon ad="kilit" boyut={14} /> Telefon, e-posta, IBAN ve uygulama adları otomatik gizlenir.</p>
+      </form>
+    )}
+  </div>
+</Duzen>
+<script>
+  // Açık sohbet 10 sn'de bir yeni mesaj var mı diye bakar; yazılan metne dokunmaz.
+  const liste = document.querySelector('.mesaj-liste');
+  const sonaKaydir = () => document.getElementById('son')?.scrollIntoView({ block: 'end' });
+  sonaKaydir();
+  let sayi = liste?.children.length ?? 0;
+  setInterval(async () => {
+    if (document.hidden || !liste) return;
+    try {
+      const html = await (await fetch(location.pathname + location.search, { headers: { Accept: 'text/html' } })).text();
+      const yeni = new DOMParser().parseFromString(html, 'text/html').querySelector('.mesaj-liste');
+      if (yeni && yeni.children.length !== sayi) {
+        sayi = yeni.children.length;
+        if (!document.querySelector<HTMLTextAreaElement>('#metin')?.value.trim()) location.reload();
+        else liste.replaceChildren(...yeni.children);
+      }
+    } catch { /* bağlantı yoksa bir sonraki denemede */ }
+  }, 10_000);
+  // Enter gönderir, Shift+Enter alt satır (yalnız fiziksel klavyede)
+  const alan = document.querySelector<HTMLTextAreaElement>('#metin');
+  alan?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer: fine)').matches) {
+      e.preventDefault();
+      if (alan.value.trim()) alan.form?.requestSubmit();
+    }
+  });
+</script>
+<style>
+  .sohbet-kap { display: flex; flex-direction: column; gap: 16px; max-width: 760px; width: 100%; }
+  .sohbet-ust { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .sohbet-ust h1 { font-size: clamp(1.375rem, 4vw, 1.75rem); overflow-wrap: break-word; }
+  .yigin-dar { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .avatar { flex-shrink: 0; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--yesil-zemin); color: var(--yesil); font-family: var(--baslik); font-weight: 800; font-size: 1.25rem; }
+  .mesaj-liste { list-style: none; margin: 0; padding: 16px; display: flex; flex-direction: column; gap: 8px; background: var(--yuzey); border-radius: var(--kose); box-shadow: var(--golge); min-height: 240px; }
+  .ilk { margin: auto; text-align: center; max-width: 40ch; }
+  .mesaj { max-width: min(80%, 520px); padding: 10px 14px 6px; border-radius: 18px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .mesaj p { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+  .mesaj.karsi { align-self: flex-start; background: var(--yuzey-2); border-bottom-left-radius: 6px; }
+  .mesaj.benim { align-self: flex-end; background: var(--sari-zemin); border-bottom-right-radius: 6px; }
+  .zaman { align-self: flex-end; font-size: 0.75rem; color: var(--yazi-soluk); white-space: nowrap; }
+  .kim { font-weight: 800; color: var(--yazi-soluk); }
+  .gizli-parca { display: inline-block; padding: 0 6px; margin: 0 2px; border-radius: 6px; background: var(--kirmizi-zemin); color: var(--kirmizi); font-size: 0.8125rem; font-weight: 700; }
+  .ham { margin-top: 4px !important; padding: 6px 8px; border-radius: 8px; background: var(--sari-zemin); }
+  /* Alt menüye (ya da ekranın altına) boşluksuz yapışır: arada boşluk kalırsa kayan mesajlar oradan görünür */
+  .yaz { position: sticky; bottom: calc(var(--alt-menu, 0px) + env(safe-area-inset-bottom, 0px)); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; padding: 10px; border-radius: var(--kose) var(--kose) 0 0; border-top: 1px solid var(--cizgi); background: var(--yuzey); box-shadow: var(--golge); }
+  .yaz > :global(.kutu), .yaz .kural { grid-column: 1 / -1; }
+  .yaz textarea { min-height: 48px; max-height: 200px; resize: vertical; }
+  .yaz .dugme { min-height: 48px; }
+  .kural { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+  @media (max-width: 479px) { .gonder-yazi { display: none; } .yaz .dugme { padding: 0 14px; } }
+</style>

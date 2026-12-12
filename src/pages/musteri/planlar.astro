@@ -1,0 +1,78 @@
+---
+import Duzen from '../../layouts/Duzen.astro';
+import FormHatasi from '../../components/FormHatasi.astro';
+import Ikon from '../../components/Ikon.astro';
+import { formIsle, kimlik } from '../../lib/form.ts';
+import { KullaniciHatasi } from '../../lib/hata.ts';
+import { HIZMETLER } from '../../lib/ortak.ts';
+import { PLAN_DURUMLARI, SIKLIKLAR, planDegistir, planlarim, type PlanEylemi } from '../../lib/plan.ts';
+import { hepsi } from '../../lib/db.ts';
+import { tlYaz } from '../../lib/para.ts';
+import { simdiMetin, tarihYaz } from '../../lib/zaman.ts';
+
+const k = Astro.locals.kullanici!;
+const sonuc = await formIsle(Astro, (f) => {
+  const eylem = f.metin('islem');
+  if (!['duraklat', 'devam', 'bitir'].includes(eylem)) throw new KullaniciHatasi('Bilinmeyen işlem.');
+  planDegistir(k.id, 'musteri', kimlik(f.metin('plan')), eylem as PlanEylemi);
+  const mesaj = { duraklat: 'Plan duraklatıldı. Yeni ziyaret açılmayacak.', devam: 'Plan yeniden aktif.', bitir: 'Plan sonlandırıldı.' }[eylem as PlanEylemi];
+  return { git: '/musteri/planlar', mesaj, tur: eylem === 'devam' ? 'basari' : 'bilgi' };
+});
+if (sonuc instanceof Response) return sonuc;
+const planlar = planlarim(k.id, 'musteri');
+const yaklasan = (planId: number) =>
+  hepsi<{ id: number; baslangic: string }>("SELECT id, baslangic FROM talepler WHERE plan_id = ? AND durum = 'atandi' AND baslangic > ? ORDER BY baslangic LIMIT 3", planId, simdiMetin());
+---
+<Duzen baslik="Düzenli temizliklerim">
+  <div class="yigin">
+    <h1>Düzenli temizliklerim</h1>
+    <p class="soluk">Beğendiğin temizlikçiyle belirli aralıklarla. Her ziyaret bir hafta önceden açılır; tek bir ziyareti iptal etmek için o ziyaretin sayfasına git.</p>
+  </div>
+  <FormHatasi sonuc={sonuc} />
+  {planlar.length === 0 ? (
+    <div class="bos">
+      <Ikon ad="tekrar" boyut={36} />
+      <h2>Henüz düzenli temizliğin yok</h2>
+      <p class="soluk">Bir işi onayladıktan sonra iş sayfasında “düzenli gelsin mi?” bölümünden başlatabilirsin.</p>
+      <a class="dugme ikincil" href="/musteri">Taleplerime git</a>
+    </div>
+  ) : (
+    <ul class="planlar">
+      {planlar.map((p) => (
+        <li class:list={['kart', 'plan', p.durum]}>
+          <div class="satir ara">
+            <h2>{p.temizlikci_ad}</h2>
+            <span class:list={['rozet', PLAN_DURUMLARI[p.durum].ton]}>{PLAN_DURUMLARI[p.durum].ad}</span>
+          </div>
+          <dl class="bilgi-liste">
+            <div><dt><Ikon ad="tekrar" boyut={18} etiket="Sıklık" /></dt><dd>{SIKLIKLAR[p.siklik].ad}, saat {p.saat} · {p.sure_saat} saat</dd></div>
+            <div><dt><Ikon ad="konum" boyut={18} etiket="Yer" /></dt><dd>{HIZMETLER[p.hizmet].ad} · {p.ilce}</dd></div>
+            <div><dt><Ikon ad="para" boyut={18} etiket="Ücret" /></dt><dd>Ziyaret başı {tlYaz(p.tutar)}</dd></div>
+          </dl>
+          {yaklasan(p.id).length > 0 && (
+            <div class="yigin-dar">
+              <span class="kucuk"><strong>Yaklaşan ziyaretler</strong></span>
+              <ul class="ziyaretler">{yaklasan(p.id).map((z) => <li><a href={`/musteri/talep/${z.id}`}>{tarihYaz(z.baslangic)}</a></li>)}</ul>
+            </div>
+          )}
+          {['aktif', 'bekliyor'].includes(p.durum) && <p class="soluk kucuk">Sıradaki açılacak: {tarihYaz(`${p.sonraki} ${p.saat}`, true)} · şimdiye kadar {p.ziyaret_sayisi} ziyaret</p>}
+          <div class="satir">
+            {p.durum === 'aktif' && <form method="post"><input type="hidden" name="plan" value={p.id} /><input type="hidden" name="islem" value="duraklat" /><button class="dugme ikincil kucuk" type="submit">Duraklat</button></form>}
+            {p.durum === 'duraklatildi' && <form method="post"><input type="hidden" name="plan" value={p.id} /><input type="hidden" name="islem" value="devam" /><button class="dugme kucuk" type="submit">Devam ettir</button></form>}
+            {['bekliyor', 'aktif', 'duraklatildi'].includes(p.durum) && <form method="post"><input type="hidden" name="plan" value={p.id} /><input type="hidden" name="islem" value="bitir" /><button class="dugme tehlike kucuk" type="submit">Sonlandır</button></form>}
+            <a class="dugme ikincil kucuk" href={`/mesajlar/ac?kisi=${p.temizlikci_id}`}><Ikon ad="mesaj" boyut={16} /> Yaz</a>
+          </div>
+        </li>
+      ))}
+    </ul>
+  )}
+</Duzen>
+<style>
+  .planlar { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+  .plan { display: flex; flex-direction: column; gap: 14px; }
+  .plan.aktif { box-shadow: var(--golge), inset 4px 0 0 var(--yesil); }
+  .plan.bitti, .plan.reddedildi { opacity: 0.7; }
+  .plan h2 { font-size: 1.25rem; overflow-wrap: break-word; min-width: 0; }
+  .yigin-dar { display: flex; flex-direction: column; gap: 4px; }
+  .ziyaretler { margin: 0; padding-left: 20px; }
+</style>

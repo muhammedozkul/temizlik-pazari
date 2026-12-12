@@ -1,0 +1,87 @@
+---
+import Duzen from '../../layouts/Duzen.astro';
+import FormHatasi from '../../components/FormHatasi.astro';
+import Ikon from '../../components/Ikon.astro';
+import { formIsle } from '../../lib/form.ts';
+import { GUNLER, musaitlikGetir, musaitlikKaydet, profilGetir, type Musaitlik } from '../../lib/pazar.ts';
+import { tlYaz } from '../../lib/para.ts';
+
+const k = Astro.locals.kullanici!;
+const sonuc = await formIsle(Astro, (f) => {
+  const gunler: Musaitlik[] = [];
+  for (let g = 1; g <= 7; g++) if (f.metin(`gun${g}`) === 'acik') gunler.push({ gun: g, bas: f.metin(`bas${g}`, 5), bit: f.metin(`bit${g}`, 5) });
+  musaitlikKaydet(k.id, f.metin('anlik') === 'evet', gunler);
+  return { git: '/temizlikci/takvim', mesaj: 'Takvimin kaydedildi.' };
+});
+if (sonuc instanceof Response) return sonuc;
+const p = profilGetir(k.id)!;
+const kayitli = new Map(musaitlikGetir(k.id).map((m) => [m.gun, m]));
+const e = sonuc?.eski;
+const gunAcik = (g: number) => (e ? e[`gun${g}`] === 'acik' : kayitli.has(g));
+const saat = (g: number, alan: 'bas' | 'bit') => e?.[`${alan}${g}`] ?? kayitli.get(g)?.[alan] ?? (alan === 'bas' ? '09:00' : '18:00');
+const anlik = e ? e.anlik === 'evet' : p.anlik === 1;
+---
+<Duzen baslik="Takvim ve anında rezervasyon">
+  <div class="yigin">
+    <h1>Takvimim</h1>
+    <p class="soluk">Çalıştığın günleri ve saatleri seç. Anında rezervasyonu açarsan müşteriler bu saatlerde seni teklif beklemeden, liste fiyatınla ({tlYaz(p.saat_ucreti)}/saat) ayırabilir.</p>
+  </div>
+  <FormHatasi sonuc={sonuc} />
+  <form method="post" class="yigin-buyuk">
+    <section class="kart yigin anlik-kart">
+      <label class="anahtar">
+        <input type="checkbox" name="anlik" value="evet" checked={anlik} role="switch" />
+        <span class="ray" aria-hidden="true"><span class="top"></span></span>
+        <span class="yigin-dar">
+          <strong><Ikon ad="simsek" boyut={18} /> Anında rezervasyon</strong>
+          <span class="soluk kucuk">Açıkken müşterinin seçtiği saat takvimine uyuyorsa ve o saatte başka işin yoksa, iş doğrudan sana atanır. Ödeme yine emanette.</span>
+        </span>
+      </label>
+      {p.onay !== 'onayli' && <p class="kucuk soluk">Profilin onaylanınca müşteriler seni görmeye başlar.</p>}
+    </section>
+
+    <section class="kart yigin">
+      <h2>Çalışma saatlerin</h2>
+      <ul class="gunler">
+        {GUNLER.map((ad, i) => {
+          const g = i + 1;
+          return (
+            <li class="gun">
+              <label class="gun-ad"><input type="checkbox" name={`gun${g}`} value="acik" checked={gunAcik(g)} /> {ad}</label>
+              <span class="saatler">
+                <label class="gizli" for={`bas${g}`}>{ad} başlangıç</label>
+                <input id={`bas${g}`} name={`bas${g}`} type="time" step="1800" value={saat(g, 'bas')} />
+                <span aria-hidden="true">–</span>
+                <label class="gizli" for={`bit${g}`}>{ad} bitiş</label>
+                <input id={`bit${g}`} name={`bit${g}`} type="time" step="1800" value={saat(g, 'bit')} />
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <p class="soluk kucuk">İşler arasında 1 saat yol payı bırakılır. İşin tamamı seçtiğin aralığa sığmalı.</p>
+    </section>
+    <div class="satir"><button class="dugme" type="submit">Takvimi kaydet</button></div>
+  </form>
+</Duzen>
+<style>
+  .yigin-dar { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .anahtar { display: flex; gap: 16px; align-items: flex-start; cursor: pointer; }
+  .anahtar strong { display: inline-flex; align-items: center; gap: 6px; font-size: 1.0625rem; }
+  .anahtar input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .ray { flex-shrink: 0; width: 52px; height: 32px; border-radius: 999px; background: var(--cizgi); position: relative; transition: background 0.15s; margin-top: 2px; }
+  .top { position: absolute; top: 4px; left: 4px; width: 24px; height: 24px; border-radius: 50%; background: var(--yuzey); box-shadow: 0 1px 3px rgb(0 0 0 / 0.25); transition: transform 0.15s; }
+  .anahtar input:checked + .ray { background: var(--yesil); }
+  .anahtar input:checked + .ray .top { transform: translateX(20px); }
+  .anahtar input:focus-visible + .ray { outline: 3px solid var(--odak); outline-offset: 2px; }
+  .anlik-kart:has(input:checked) { box-shadow: var(--golge), inset 0 0 0 2px var(--yesil); }
+  .gunler { list-style: none; margin: 0; padding: 0; display: grid; }
+  .gun { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 10px 0; border-top: 1px solid var(--cizgi); }
+  .gun:first-child { border-top: 0; }
+  .gun-ad { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 700; min-width: 140px; }
+  .gun-ad input { width: 20px; height: 20px; accent-color: var(--yesil); }
+  .saatler { display: flex; align-items: center; gap: 8px; }
+  .saatler input { width: 7.5em; }
+  .gun:not(:has(.gun-ad input:checked)) .saatler { opacity: 0.4; }
+  @media (prefers-reduced-motion: reduce) { .ray, .top { transition: none; } }
+</style>

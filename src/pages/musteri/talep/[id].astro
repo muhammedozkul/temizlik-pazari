@@ -1,0 +1,356 @@
+---
+import Duzen from '../../../layouts/Duzen.astro';
+import Aski from '../../../components/Aski.astro';
+import Durum from '../../../components/Durum.astro';
+import FormHatasi from '../../../components/FormHatasi.astro';
+import FotoGaleri from '../../../components/FotoGaleri.astro';
+import FotoSec from '../../../components/FotoSec.astro';
+import Ikon from '../../../components/Ikon.astro';
+import TalepBilgisi from '../../../components/TalepBilgisi.astro';
+import Yildiz from '../../../components/Yildiz.astro';
+import YildizSec from '../../../components/YildizSec.astro';
+import { formIsle, kimlik } from '../../../lib/form.ts';
+import { FOTO_TURLERI, dosyalar, hazirla, kaydet, talepFotolari } from '../../../lib/foto.ts';
+import { KullaniciHatasi } from '../../../lib/hata.ts';
+import { HIZMETLER, KURAL } from '../../../lib/ortak.ts';
+import {
+  OTOMATIK_ONAY_SAAT, anindaAyir, anlikAdaylar, gecIptalYuzde, iptalHesabi, isiOnayla, musterininTalebi, odemeGetir, puanVer, sorunBildir,
+  talepIptal, talepTeklifleri, verdigimPuan,
+} from '../../../lib/pazar.ts';
+import { SIKLIKLAR, planOner, ciftinPlani, PLAN_DURUMLARI } from '../../../lib/plan.ts';
+import { tlYaz } from '../../../lib/para.ts';
+import { alanHatasi } from '../../../lib/yardimci.ts';
+import { gecenZaman, saatEkle, simdiMetin, tarihYaz } from '../../../lib/zaman.ts';
+
+const k = Astro.locals.kullanici!;
+let talep;
+try {
+  talep = musterininTalebi(k.id, kimlik(Astro.params.id));
+} catch {
+  return new Response(null, { status: 404 });
+}
+const yol = `/musteri/talep/${talep.id}`;
+
+const sonuc = await formIsle(Astro, async (f) => {
+  switch (f.metin('islem')) {
+    case 'iptal': {
+      const s = talepIptal(k.id, talep.id, new Date(), f.metin('gec_onay') === 'evet');
+      const mesaj = s === 'gec' ? 'İş iptal edildi. Geç iptal ücreti düşülerek kalan tutar iade edildi.' : s === 'iade' ? 'Talep iptal edildi, ödemenin tamamı iade edildi.' : 'Talep iptal edildi.';
+      return { git: yol, mesaj, tur: 'bilgi' };
+    }
+    case 'aninda': {
+      const o = anindaAyir(k.id, talep.id, kimlik(f.metin('temizlikci')));
+      return { git: yol, mesaj: `Rezervasyon tamam! ${tlYaz(o.tutar)} emanete alındı (${o.referans}).` };
+    }
+    case 'onayla':
+      isiOnayla(k.id, talep.id);
+      return { git: `${yol}?temiz=1`, mesaj: 'Teşekkürler! Ödeme temizlikçine aktarıldı.' };
+    case 'sorun': {
+      const fotolar = await hazirla(dosyalar(f.veri, 'foto'), 'sorun');
+      sorunBildir(k.id, talep.id, f.metin('sorun', 1000));
+      kaydet(talep.id, k.id, 'sorun', fotolar);
+      return { git: yol, mesaj: 'Sorununu aldık. Ekibimiz iki taraftan da bilgi alıp karar verecek; ödeme o zamana kadar emanette.', tur: 'bilgi' };
+    }
+    case 'puan': {
+      const fotolar = await hazirla(dosyalar(f.veri, 'foto'), 'yorum');
+      puanVer(k.id, talep.id, { puan: 0, ozen: f.sayi('ozen'), dakiklik: f.sayi('dakiklik'), iletisim: f.sayi('iletisim'), yorum: f.metin('yorum', 600) });
+      kaydet(talep.id, k.id, 'yorum', fotolar);
+      return { git: yol, mesaj: 'Değerlendirmen kaydedildi. Diğer müşterilere yol gösterecek.' };
+    }
+    case 'plan':
+      planOner(k.id, talep.id, f.metin('siklik'), f.metin('ilk_gun', 10));
+      return { git: yol, mesaj: 'Düzenli temizlik önerin temizlikçine gitti. Kabul edince ziyaretler kendiliğinden açılır.' };
+    default:
+      throw new KullaniciHatasi('Bilinmeyen işlem.');
+  }
+});
+if (sonuc instanceof Response) return sonuc;
+
+const t = talep;
+const simdi = new Date();
+const teklifler = t.durum === 'acik' ? talepTeklifleri(t.id) : [];
+const gecerliTeklifler = teklifler.filter((x) => x.durum === 'bekliyor');
+const adaylar = t.durum === 'acik' && t.baslangic > simdiMetin(simdi) ? anlikAdaylar(t) : [];
+const odeme = odemeGetir(t.id);
+const puanim = t.durum === 'onaylandi' ? verdigimPuan(k.id, t.id) : undefined;
+const cevir = Astro.url.searchParams.get('temiz') === '1' && t.durum === 'onaylandi';
+const iptal = iptalHesabi(t, odeme?.tutar ?? 0, simdi);
+const otomatikOnay = t.durum === 'tamamlandi' ? saatEkle(t.guncelleme, OTOMATIK_ONAY_SAAT) : null;
+const fotolar = talepFotolari(t.id);
+const plan = t.durum === 'onaylandi' && t.temizlikci_id ? ciftinPlani(k.id, t.temizlikci_id) : undefined;
+const planIlk = saatEkle(t.baslangic, 24 * 7).slice(0, 10) > simdiMetin(simdi).slice(0, 10) ? saatEkle(t.baslangic, 24 * 7).slice(0, 10) : saatEkle(simdiMetin(simdi), 24 * 3).slice(0, 10);
+const mesajYolu = (kisi: number) => `/mesajlar/ac?kisi=${kisi}&talep=${t.id}`;
+const h = (alan: string) => alanHatasi(sonuc, alan);
+---
+<Duzen baslik={`${HIZMETLER[t.hizmet].ad} · ${t.ilce}`}>
+  <a class="geri-bag" href="/musteri"><Ikon ad="geri" boyut={18} /> Taleplerim</a>
+  <div class="yigin">
+    <div class="satir">
+      <h1>{HIZMETLER[t.hizmet].ad}</h1>
+      {t.plan_id && <a class="etiket-rozet" href="/musteri/planlar"><Ikon ad="tekrar" boyut={14} /> Düzenli</a>}
+      {t.anlik === 1 && <span class="etiket-rozet"><Ikon ad="simsek" boyut={14} /> Anında</span>}
+    </div>
+    <p class="soluk">{tarihYaz(t.baslangic)} · {t.ilce}, {t.il}</p>
+  </div>
+  <FormHatasi sonuc={sonuc} />
+
+  <div class="iki-sutun">
+    <div class="yigin-buyuk">
+      {/* ----- Açık: anında rezervasyon + teklifler ----- */}
+      {t.durum === 'acik' && adaylar.length > 0 && (
+        <section class="kart yigin aninda" aria-labelledby="aninda-baslik">
+          <div class="yigin-dar">
+            <h2 id="aninda-baslik"><Ikon ad="simsek" boyut={22} /> Beklemeden ayır</h2>
+            <p class="soluk">Bu temizlikçiler {tarihYaz(t.baslangic, true)} saatinde müsait. Liste fiyatıyla ({t.sure_saat} saat) hemen ayırabilirsin; teklif beklemene gerek yok.</p>
+          </div>
+          <ul class="adaylar">
+            {adaylar.slice(0, 6).map((a) => (
+              <li class="aday">
+                <div class="yigin-dar kisi">
+                  <a class="kisi-ad" href={`/temizlikciler/${a.id}?talep=${t.id}`}>{a.ad}</a>
+                  <div class="satir kucuk"><Yildiz ortalama={a.ortalama} sayi={a.puan_sayisi} kucuk /><span class="soluk">{a.is_sayisi} iş</span></div>
+                </div>
+                <div class="aday-sag">
+                  <span class="yigin-dar sag">
+                    <strong class="fiyat">{tlYaz(a.tutar)}</strong>
+                    <span class="soluk kucuk">saatlik {tlYaz(a.saat_ucreti)}</span>
+                  </span>
+                  <form method="post">
+                    <input type="hidden" name="islem" value="aninda" />
+                    <input type="hidden" name="temizlikci" value={a.id} />
+                    <button class="dugme kucuk" type="submit">Ayır ve öde</button>
+                  </form>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p class="soluk kucuk">Test ödemesi: kart bilgisi istenmez, tutar emanette tutulur ve iş onaylanınca temizlikçiye geçer.</p>
+        </section>
+      )}
+
+      {t.durum === 'acik' && (
+        <section class="yigin" aria-labelledby="teklif-baslik">
+          <div class="kart-baslik">
+            <h2 id="teklif-baslik">Teklifler</h2>
+            <span class="soluk kucuk">{gecerliTeklifler.length} geçerli teklif</span>
+          </div>
+          {gecerliTeklifler.length === 0 ? (
+            <div class="bos">
+              <Ikon ad="saat" boyut={36} />
+              <h3>Teklif bekleniyor</h3>
+              <p class="soluk">Talebin {t.ilce} bölgesinde çalışan onaylı temizlikçilerin panosunda. Teklif gelince sana bildirim göndereceğiz.</p>
+            </div>
+          ) : (
+            <ul class="teklifler">
+              {gecerliTeklifler.map((x) => (
+                <li class="kart teklif">
+                  <div class="teklif-ust">
+                    <div class="yigin-dar kisi">
+                      <a class="kisi-ad" href={`/temizlikciler/${x.temizlikci_id}?talep=${t.id}`}>{x.temizlikci_ad}</a>
+                      <div class="satir kucuk">
+                        <Yildiz ortalama={x.ortalama} sayi={x.puan_sayisi} kucuk />
+                        <span class="soluk">{x.is_sayisi} iş · {x.deneyim_yil} yıl deneyim</span>
+                      </div>
+                    </div>
+                    <strong class="fiyat">{tlYaz(x.tutar)}</strong>
+                  </div>
+                  {x.mesaj && <p class="mesaj">{x.mesaj}</p>}
+                  <div class="satir ara">
+                    <span class="soluk kucuk">{gecenZaman(x.olusturma)} · saatlik {tlYaz(Math.round(x.tutar / t.sure_saat))}</span>
+                    <span class="satir">
+                      <a class="dugme ikincil kucuk" href={mesajYolu(x.temizlikci_id)}><Ikon ad="mesaj" boyut={16} /> Soru sor</a>
+                      <a class="dugme kucuk" href={`${yol}/ode?teklif=${x.id}`}>Seç ve öde</a>
+                    </span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {/* ----- Atandı ----- */}
+      {t.durum === 'atandi' && odeme && t.temizlikci_id && (
+        <section class="kart yigin">
+          <div class="kart-baslik"><h2>Temizlikçin: {t.temizlikci_ad}</h2></div>
+          <dl class="bilgi-liste">
+            <div><dt><Ikon ad="takvim" boyut={18} etiket="Zaman" /></dt><dd>{tarihYaz(t.baslangic)} – {saatEkle(t.baslangic, t.sure_saat).slice(11)}</dd></div>
+          </dl>
+          <a class="dugme ikincil" href={mesajYolu(t.temizlikci_id)}><Ikon ad="mesaj" boyut={18} /> {(t.temizlikci_ad ?? '').split(' ')[0]} ile yazış</a>
+          <div class="kutu bilgi"><Ikon ad="kalkan" /><div><strong>{tlYaz(odeme.tutar)} emanette.</strong> İş bitince temizlikçin “tamamladım” der, sen onaylayınca ödemesi aktarılır. Ödeme ve iletişim Pırıl üzerinden kaldıkça bu güvence geçerli.</div></div>
+          <p class="soluk kucuk">Ödeme kaydı: {odeme.referans}</p>
+        </section>
+      )}
+
+      {/* ----- Tamamlandı: onay bekliyor ----- */}
+      {t.durum === 'tamamlandi' && (
+        <section class="kart yigin">
+          <h2>Temizlik bitti mi?</h2>
+          <p class="soluk">{t.temizlikci_ad} işi tamamladığını bildirdi.{fotolar.some((f) => f.tur === 'sonra') && ' Aşağıda işten sonraki fotoğraflar var.'} Her şey yolundaysa onayla; ödeme temizlikçine aktarılsın. {otomatikOnay && <>Yanıt vermezsen {tarihYaz(otomatikOnay)} itibarıyla kendiliğinden onaylanır.</>}</p>
+          <form method="post">
+            <input type="hidden" name="islem" value="onayla" />
+            <button class="dugme yesil" type="submit"><Ikon ad="onay" boyut={18} /> Evet, temiz. Onaylıyorum</button>
+          </form>
+          <details class="sorun" open={sonuc?.alan === 'sorun' || (sonuc?.alan === 'foto' && sonuc.eski.islem === 'sorun')}>
+            <summary>Bir sorun var</summary>
+            <form method="post" class="yigin" enctype="multipart/form-data">
+              <input type="hidden" name="islem" value="sorun" />
+              <label for="sorun" class="kucuk soluk">Ne oldu? Ekibimiz iki tarafı da dinleyip karar verir; o zamana kadar ödeme emanette kalır.</label>
+              <textarea id="sorun" name="sorun" required minlength="10" maxlength="1000" aria-invalid={h('sorun') ? 'true' : undefined}>{sonuc?.eski.sorun ?? ''}</textarea>
+              {h('sorun') && <span class="alan-hata">{h('sorun')}</span>}
+              <FotoSec etiket="Kanıt fotoğrafı" enCok={FOTO_TURLERI.sorun.enCok} ipucu="Görmediğin ya da eksik kalan yerlerin fotoğrafı kararı hızlandırır." hata={sonuc?.eski.islem === 'sorun' ? h('foto') : null} />
+              <button class="dugme tehlike" type="submit">Sorunu bildir</button>
+            </form>
+          </details>
+        </section>
+      )}
+
+      {t.durum === 'sorunlu' && (
+        <section class="kart yigin">
+          <h2>Sorunu inceliyoruz</h2>
+          <p class="soluk">Bildirdiğin sorun ekibimizde. Karar verilene kadar ödemen emanette duruyor.</p>
+          <blockquote class="alinti">{t.sorun_notu}</blockquote>
+        </section>
+      )}
+
+      {/* ----- Onaylandı: puan + düzenli plan ----- */}
+      {t.durum === 'onaylandi' && (
+        <section class="kart yigin">
+          {puanim ? (
+            <>
+              <h2>Değerlendirmen</h2>
+              <Yildiz ortalama={puanim.puan} />
+              {puanim.yorum && <p>{puanim.yorum}</p>}
+            </>
+          ) : (
+            <>
+              <h2>{t.temizlikci_ad} nasıldı?</h2>
+              <p class="soluk">Puanın diğer müşterilere yol gösterir ve iyi temizlikçileri öne çıkarır.</p>
+              <form method="post" class="yigin" enctype="multipart/form-data">
+                <input type="hidden" name="islem" value="puan" />
+                <YildizSec ad="ozen" etiket="Özen" />
+                <YildizSec ad="dakiklik" etiket="Dakiklik" />
+                <YildizSec ad="iletisim" etiket="İletişim" />
+                <label for="yorum" class="kucuk"><strong>Yorumun</strong> <span class="soluk">(isteğe bağlı)</span></label>
+                <textarea id="yorum" name="yorum" maxlength="600">{sonuc?.eski.yorum ?? ''}</textarea>
+                <FotoSec etiket="Fotoğraf" enCok={FOTO_TURLERI.yorum.enCok} ipucu="Değerlendirme fotoğrafları temizlikçinin sayfasında herkese görünür; kişisel eşya ya da yüz olmamasına dikkat et." hata={sonuc?.eski.islem === 'puan' ? h('foto') : null} />
+                <button class="dugme" type="submit">Değerlendirmeyi gönder</button>
+              </form>
+            </>
+          )}
+        </section>
+      )}
+
+      {t.durum === 'onaylandi' && t.temizlikci_id && (
+        <section class="kart yigin duzenli">
+          {plan ? (
+            <>
+              <h2><Ikon ad="tekrar" boyut={22} /> Düzenli temizlik</h2>
+              <p><span class:list={['rozet', PLAN_DURUMLARI[plan.durum].ton]}>{PLAN_DURUMLARI[plan.durum].ad}</span></p>
+              <p class="soluk">{SIKLIKLAR[plan.siklik].ad}, {plan.saat} · ziyaret başı {tlYaz(plan.tutar)}.</p>
+              <a class="dugme ikincil" href="/musteri/planlar">Planlarımı yönet</a>
+            </>
+          ) : (
+            <>
+              <h2><Ikon ad="tekrar" boyut={22} /> {(t.temizlikci_ad ?? '').split(' ')[0]} düzenli gelsin mi?</h2>
+              <p class="soluk">Aynı iş, aynı saat ({t.baslangic.slice(11)}), aynı fiyat ({t.tutar !== null ? tlYaz(t.tutar) : ''}). Her ziyaret bir hafta önceden kendiliğinden açılır ve ödemesi emanete alınır; istediğin an duraklatır ya da bitirirsin.</p>
+              <form method="post" class="yigin">
+                <input type="hidden" name="islem" value="plan" />
+                <fieldset class="secim siklik" aria-describedby="siklik-hata">
+                  <legend class="etiket">Ne sıklıkla?</legend>
+                  {Object.entries(SIKLIKLAR).map(([kod, s], i) => (
+                    <label><input type="radio" name="siklik" value={kod} required checked={(sonuc?.eski.siklik ?? 'iki_hafta') === kod || (i === 1 && !sonuc)} /><strong>{s.ad}</strong></label>
+                  ))}
+                </fieldset>
+                {h('siklik') && <span class="alan-hata" id="siklik-hata">{h('siklik')}</span>}
+                <div class="alan">
+                  <label for="ilk_gun">İlk ziyaret günü</label>
+                  <input id="ilk_gun" name="ilk_gun" type="date" required value={sonuc?.eski.ilk_gun ?? planIlk} min={saatEkle(simdiMetin(simdi), 24).slice(0, 10)} aria-invalid={h('ilk_gun') ? 'true' : undefined} />
+                  {h('ilk_gun') && <span class="alan-hata">{h('ilk_gun')}</span>}
+                </div>
+                <button class="dugme" type="submit"><Ikon ad="tekrar" boyut={18} /> Düzenli temizlik öner</button>
+              </form>
+            </>
+          )}
+        </section>
+      )}
+
+      {t.durum === 'iptal' && (
+        <section class="kart yigin">
+          <h2>Bu talep iptal edildi</h2>
+          {odeme?.durum === 'iade' ? (
+            odeme.iptal_ucreti > 0
+              ? <p class="soluk">{tlYaz(odeme.iade_tutari)} iade edildi; {tlYaz(odeme.iptal_ucreti)} geç iptal ücreti kesildi ({odeme.referans}).</p>
+              : <p class="soluk">{tlYaz(odeme.iade_tutari || odeme.tutar)} ödemen iade edildi ({odeme.referans}).</p>
+          ) : <p class="soluk">Herhangi bir ödeme alınmadı.</p>}
+          <a class="dugme ikincil" href="/musteri/talep/yeni">Yeni talep aç</a>
+        </section>
+      )}
+
+      <FotoGaleri fotolar={fotolar} baslik="İşin fotoğrafları" />
+
+      {iptal.mumkun && (
+        <details class:list={['iptal', { gec: iptal.gec }]} open={sonuc?.alan === 'gec_onay'}>
+          <summary>{t.durum === 'acik' ? 'Talebi iptal et' : t.plan_id ? 'Bu ziyareti iptal et' : 'İşi iptal et'}</summary>
+          <form method="post" class="yigin">
+            <input type="hidden" name="islem" value="iptal" />
+            {t.durum === 'acik' && <p class="soluk kucuk">Gelen teklifler kapanır.</p>}
+            {t.durum === 'atandi' && !iptal.gec && <p class="soluk kucuk">Ödemenin tamamı ({tlYaz(iptal.iade)}) iade edilir. Başlangıca {KURAL.ucretsizIptalSaat} saatten az kala iptal edersen tutarın %{gecIptalYuzde()}'i geç iptal ücreti olarak temizlikçiye kalır.</p>}
+            {iptal.gec && (
+              <>
+                <div class="kutu dikkat">
+                  <Ikon ad="uyari" />
+                  <div>Başlangıca {Math.max(1, Math.floor(iptal.kalanSaat))} saatten az kaldı. Temizlikçin bu saati sana ayırdığı için <strong>{tlYaz(iptal.ucret)} geç iptal ücreti</strong> (%{gecIptalYuzde()}) kesilir, <strong>{tlYaz(iptal.iade)}</strong> iade edilir.</div>
+                </div>
+                <label class="onay-kutu"><input type="checkbox" name="gec_onay" value="evet" required /> Geç iptal ücretini kabul ediyorum</label>
+                {h('gec_onay') && <span class="alan-hata">{h('gec_onay')}</span>}
+              </>
+            )}
+            <button class="dugme tehlike kucuk" type="submit">Evet, iptal et</button>
+          </form>
+        </details>
+      )}
+    </div>
+
+    <aside class="yigin">
+      <Aski hizmet={t.hizmet} temiz={t.durum === 'onaylandi' && !cevir} cevir={cevir}>
+        <Durum slot="durum" durum={t.durum} />
+        <TalepBilgisi talep={t} adresGoster />
+        <span slot="arka">{t.temizlikci_ad}</span>
+      </Aski>
+      {cevir && <p class="soluk kucuk ortali">Askı döndü: bu iş tamam.</p>}
+    </aside>
+  </div>
+</Duzen>
+<style>
+  .teklifler, .adaylar { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  .teklif { display: flex; flex-direction: column; gap: 12px; padding: 20px; }
+  .teklif-ust { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .yigin-dar { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .sag { align-items: flex-end; text-align: right; }
+  .kisi { min-width: 0; }
+  .kisi-ad { font-weight: 800; font-size: 1.0625rem; overflow-wrap: break-word; }
+  .fiyat { font-family: var(--baslik); font-stretch: 112%; font-size: 1.375rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .mesaj { padding: 10px 14px; border-radius: var(--kose-kucuk); background: var(--yuzey-2); overflow-wrap: break-word; white-space: pre-line; }
+  h2 { display: flex; align-items: center; gap: 8px; }
+  .aninda { border-top: 4px solid var(--vurgu); }
+  .aninda h2 :global(svg) { color: var(--vurgu-koyu); }
+  .aday { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--cizgi); }
+  .aday:first-child { border-top: 0; padding-top: 0; }
+  .aday-sag { display: flex; align-items: center; gap: 16px; margin-left: auto; }
+  .duzenli { background: linear-gradient(var(--yesil-zemin), var(--yesil-zemin)) top / 100% 4px no-repeat, var(--yuzey); }
+  .duzenli h2 :global(svg) { color: var(--yesil); }
+  .siklik { border: 0; padding: 0; margin: 0; }
+  .siklik legend { font-weight: 700; font-size: 0.9375rem; margin-bottom: 8px; }
+  .etiket-rozet { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; background: var(--yesil-zemin); color: var(--yesil); font-weight: 800; font-size: 0.8125rem; text-decoration: none; }
+  details summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; width: fit-content; }
+  .sorun { border-top: 1px solid var(--cizgi); padding-top: 8px; }
+  .iptal { color: var(--yazi-soluk); }
+  .iptal[open] { padding: 16px; border-radius: var(--kose); background: var(--yuzey); color: var(--yazi); }
+  .onay-kutu { display: flex; align-items: center; gap: 10px; min-height: 44px; font-weight: 600; }
+  .onay-kutu input { width: 20px; height: 20px; accent-color: var(--kirmizi); }
+  .alinti { margin: 0; padding: 12px 16px; border-left: 4px solid var(--kirmizi); background: var(--yuzey-2); border-radius: 0 var(--kose-kucuk) var(--kose-kucuk) 0; overflow-wrap: break-word; white-space: pre-line; }
+  .ortali { text-align: center; }
+  aside { position: sticky; top: 104px; }
+  @media (max-width: 899px) { aside { position: static; order: -1; } }
+</style>

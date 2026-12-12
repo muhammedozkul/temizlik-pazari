@@ -1,0 +1,41 @@
+---
+import Duzen from '../../layouts/Duzen.astro';
+import Ikon from '../../components/Ikon.astro';
+import { tumSohbetler } from '../../lib/sohbet.ts';
+import { gecenZaman } from '../../lib/zaman.ts';
+
+const k = Astro.locals.kullanici!;
+const liste = tumSohbetler(k.id);
+const isaretli = liste.filter((s) => s.isaretli).length;
+---
+<Duzen baslik="Sohbetler">
+  <div class="yigin">
+    <h1>Sohbetler</h1>
+    <p class="soluk">Müşteri ile temizlikçi arasındaki tüm yazışmalar. Telefon, e-posta, IBAN ya da başka uygulamaya çağıran mesajlar karşı tarafa gizlenerek gider; asıl metni yalnız burada görürsün. {isaretli > 0 && <strong>{isaretli} sohbet işaretli.</strong>}</p>
+  </div>
+  {liste.length === 0 ? (
+    <div class="bos"><Ikon ad="mesaj" boyut={36} /><p class="soluk">Henüz yazışma yok.</p></div>
+  ) : (
+    <div class="tablo-kap">
+      <table>
+        <thead><tr><th>Taraflar</th><th>Son mesaj</th><th>Zaman</th><th></th></tr></thead>
+        <tbody>
+          {liste.map((s) => (
+            <tr class:list={{ isaretli: s.isaretli }}>
+              <td><strong>{s.musteri_ad}</strong><br /><span class="soluk kucuk">{s.temizlikci_ad}</span></td>
+              <td class="onizleme">{s.son_metin ?? <span class="soluk">—</span>}</td>
+              <td class="kucuk soluk zaman">{gecenZaman(s.son_mesaj)}</td>
+              <td>{s.isaretli ? <span class="rozet kirmizi">İşaretli</span> : null} <a href={`/mesajlar/${s.id}`}>Oku</a></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )}
+</Duzen>
+<style>
+  .onizleme { max-width: 40ch; overflow-wrap: anywhere; }
+  .zaman { white-space: nowrap; }
+  tr.isaretli td:first-child { box-shadow: inset 4px 0 0 var(--kirmizi); }
+  td:last-child { white-space: nowrap; }
+</style>

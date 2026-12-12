@@ -1,0 +1,78 @@
+---
+import Duzen from '../../layouts/Duzen.astro';
+import FormHatasi from '../../components/FormHatasi.astro';
+import Ikon from '../../components/Ikon.astro';
+import { formIsle, kimlik } from '../../lib/form.ts';
+import { KullaniciHatasi } from '../../lib/hata.ts';
+import { HIZMETLER } from '../../lib/ortak.ts';
+import { PLAN_DURUMLARI, SIKLIKLAR, planDegistir, planYanitla, planlarim } from '../../lib/plan.ts';
+import { komisyonBinde } from '../../lib/pazar.ts';
+import { komisyonHesapla, tlYaz } from '../../lib/para.ts';
+import { tarihYaz } from '../../lib/zaman.ts';
+
+const k = Astro.locals.kullanici!;
+const sonuc = await formIsle(Astro, (f) => {
+  const id = kimlik(f.metin('plan'));
+  switch (f.metin('islem')) {
+    case 'kabul': planYanitla(k.id, id, true); return { git: '/temizlikci/planlar', mesaj: 'Plan aktif. Ziyaretler bir hafta önceden işlerine düşecek.' };
+    case 'red': planYanitla(k.id, id, false); return { git: '/temizlikci/planlar', mesaj: 'Planı kabul etmedin; müşteriye bildirildi.', tur: 'bilgi' };
+    case 'bitir': planDegistir(k.id, 'temizlikci', id, 'bitir'); return { git: '/temizlikci/planlar', mesaj: 'Plan sonlandırıldı. Açılmış ziyaretler geçerli.', tur: 'bilgi' };
+    default: throw new KullaniciHatasi('Bilinmeyen işlem.');
+  }
+});
+if (sonuc instanceof Response) return sonuc;
+const planlar = planlarim(k.id, 'temizlikci');
+const binde = komisyonBinde();
+---
+<Duzen baslik="Düzenli işlerim">
+  <div class="yigin">
+    <h1>Düzenli işlerim</h1>
+    <p class="soluk">Memnun kalan müşteriler seninle düzenli çalışmak isteyebilir. Kabul ettiğin planların ziyaretleri bir hafta önceden işlerine eklenir, ödemesi emanete alınır.</p>
+  </div>
+  <FormHatasi sonuc={sonuc} />
+  {planlar.length === 0 ? (
+    <div class="bos"><Ikon ad="tekrar" boyut={36} /><h2>Henüz düzenli işin yok</h2><p class="soluk">Bir işi onaylayan müşteri “düzenli gelsin” derse öneri buraya düşer.</p></div>
+  ) : (
+    <ul class="planlar">
+      {planlar.map((p) => (
+        <li class:list={['kart', 'plan', p.durum]}>
+          <div class="satir ara">
+            <h2>{p.musteri_ad}</h2>
+            <span class:list={['rozet', PLAN_DURUMLARI[p.durum].ton]}>{PLAN_DURUMLARI[p.durum].ad.replace('Temizlikçinin yanıtı bekleniyor', 'Yanıtını bekliyor')}</span>
+          </div>
+          <dl class="bilgi-liste">
+            <div><dt><Ikon ad="tekrar" boyut={18} etiket="Sıklık" /></dt><dd>{SIKLIKLAR[p.siklik].ad}, saat {p.saat} · {p.sure_saat} saat</dd></div>
+            <div><dt><Ikon ad="konum" boyut={18} etiket="Yer" /></dt><dd>{HIZMETLER[p.hizmet].ad} · {p.ilce}, {p.il}</dd></div>
+            <div><dt><Ikon ad="para" boyut={18} etiket="Ücret" /></dt><dd>Ziyaret başı {tlYaz(p.tutar)} · eline geçen {tlYaz(komisyonHesapla(p.tutar, binde).net)}</dd></div>
+            {['bekliyor', 'aktif'].includes(p.durum) && <div><dt><Ikon ad="takvim" boyut={18} etiket="Sıradaki" /></dt><dd>Sıradaki açılacak ziyaret: {tarihYaz(`${p.sonraki} ${p.saat}`)}</dd></div>}
+          </dl>
+          <p class="soluk kucuk">{p.ziyaret_sayisi} ziyaret açıldı.</p>
+          {p.durum === 'bekliyor' && (
+            <div class="satir">
+              <form method="post"><input type="hidden" name="plan" value={p.id} /><input type="hidden" name="islem" value="kabul" /><button class="dugme yesil" type="submit"><Ikon ad="onay" boyut={18} /> Kabul et</button></form>
+              <form method="post"><input type="hidden" name="plan" value={p.id} /><input type="hidden" name="islem" value="red" /><button class="dugme ikincil" type="submit">Şimdilik hayır</button></form>
+            </div>
+          )}
+          {['aktif', 'duraklatildi'].includes(p.durum) && (
+            <details>
+              <summary class="kucuk">Planı sonlandır</summary>
+              <form method="post" class="yigin">
+                <input type="hidden" name="plan" value={p.id} /><input type="hidden" name="islem" value="bitir" />
+                <p class="soluk kucuk">Yeni ziyaret açılmaz; açılmış ziyaretler geçerli kalır.</p>
+                <button class="dugme tehlike kucuk" type="submit">Sonlandır</button>
+              </form>
+            </details>
+          )}
+        </li>
+      ))}
+    </ul>
+  )}
+</Duzen>
+<style>
+  .planlar { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+  .plan { display: flex; flex-direction: column; gap: 14px; }
+  .plan.bekliyor { box-shadow: var(--golge), inset 0 0 0 2px var(--vurgu); }
+  .plan.bitti, .plan.reddedildi { opacity: 0.7; }
+  .plan h2 { font-size: 1.25rem; overflow-wrap: break-word; min-width: 0; }
+  details summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; width: fit-content; color: var(--yazi-soluk); }
+</style>

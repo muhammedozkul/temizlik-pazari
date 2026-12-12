@@ -1,0 +1,27 @@
+---
+// 1–5 yıldız seçimi: gerçek radio düğmeleri (klavye ile ok tuşlarıyla seçilir), görünümü yıldız.
+interface Props { ad: string; etiket: string }
+const { ad, etiket } = Astro.props;
+---
+<fieldset class="yildiz-sec">
+  <legend>{etiket}</legend>
+  <div class="yildizlar">
+    {[5, 4, 3, 2, 1].map((n) => (
+      <>
+        <input type="radio" id={`${ad}-${n}`} name={ad} value={n} required />
+        <label for={`${ad}-${n}`} title={`${n} yıldız`}><span class="gizli">{n} yıldız</span>★</label>
+      </>
+    ))}
+  </div>
+</fieldset>
+<style>
+  .yildiz-sec { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; }
+  legend { float: left; font-weight: 700; font-size: 0.9375rem; padding: 0; }
+  /* Sağdan sola dizilir: seçilen yıldız ve solundakiler (DOM'da sonrakiler) dolar */
+  .yildizlar { display: inline-flex; flex-direction: row-reverse; }
+  input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  label { display: grid; place-items: center; width: 44px; height: 44px; font-size: 1.75rem; line-height: 1; color: var(--cizgi); cursor: pointer; transition: color 0.1s; }
+  input:checked ~ label, label:hover, label:hover ~ label { color: var(--vurgu-koyu); }
+  .yildizlar:has(label:hover) input:checked ~ label:not(:hover, :hover ~ label) { color: var(--cizgi); }
+  input:focus-visible + label { outline: 3px solid var(--odak); outline-offset: -4px; border-radius: 8px; }
+</style>

@@ -1,0 +1,107 @@
+---
+import Duzen from '../../layouts/Duzen.astro';
+import Ikon from '../../components/Ikon.astro';
+import TalepKarti from '../../components/TalepKarti.astro';
+import Yildiz from '../../components/Yildiz.astro';
+import { acikTalepler, profilGetir, profilIlceleri, temizlikciIsleri, temizlikciKazanci } from '../../lib/pazar.ts';
+import { tlYaz } from '../../lib/para.ts';
+import { planlarim } from '../../lib/plan.ts';
+
+const k = Astro.locals.kullanici!;
+const p = profilGetir(k.id)!;
+const ilceSayisi = profilIlceleri(k.id).length;
+const sekme = Astro.url.searchParams.get('sekme') === 'isler' ? 'isler' : 'pano';
+const talepler = p.onay === 'onayli' ? acikTalepler(k.id) : [];
+const isler = temizlikciIsleri(k.id);
+const surenIs = isler.filter((t) => ['atandi', 'tamamlandi', 'sorunlu'].includes(t.durum));
+const kazanc = temizlikciKazanci(k.id);
+const profilBos = !p.hakkinda;
+const bekleyenPlan = planlarim(k.id, 'temizlikci').filter((x) => x.durum === 'bekliyor').length;
+---
+<Duzen baslik="İş panosu">
+  <div class="bolum-baslik">
+    <div class="yigin">
+      <h1>Merhaba {k.ad.split(' ')[0]}</h1>
+      <p class="soluk">Bölgendeki askılar burada. Uygun olanlara teklif ver, işlerini takip et.</p>
+    </div>
+  </div>
+
+  {profilBos ? (
+    <div class="kutu dikkat"><Ikon ad="uyari" /><div><strong>Profilini doldur.</strong> Hakkında yazısı, saat ücretin, hizmetlerin ve bölgelerin olmadan seni onaylayamayız. <a href="/temizlikci/profil">Profili doldur</a></div></div>
+  ) : p.onay === 'bekliyor' ? (
+    <div class="kutu bilgi"><Ikon ad="saat" /><div><strong>Profilin inceleniyor.</strong> Ekibimiz onayladığında bölgendeki taleplere teklif verebileceksin.</div></div>
+  ) : p.onay === 'reddedildi' ? (
+    <div class="kutu hata"><Ikon ad="uyari" /><div><strong>Profilin onaylanmadı.</strong> {p.red_nedeni} <a href="/temizlikci/profil">Profilini düzelt</a>; kaydettiğinde yeniden incelenir.</div></div>
+  ) : null}
+  {bekleyenPlan > 0 && (
+    <a class="kutu basari bag-kutu" href="/temizlikci/planlar"><Ikon ad="tekrar" /><div><strong>{bekleyenPlan} müşteri seninle düzenli çalışmak istiyor.</strong> Planı incele, kabul et.</div></a>
+  )}
+
+  <div class="iki-sutun">
+    <div class="yigin">
+      <nav class="sekmeler" aria-label="Pano bölümleri">
+        <a href="/temizlikci" aria-current={sekme === 'pano' ? 'page' : undefined}>Açık talepler <span class="sayac">{talepler.length}</span></a>
+        <a href="/temizlikci?sekme=isler" aria-current={sekme === 'isler' ? 'page' : undefined}>İşlerim <span class="sayac">{surenIs.length}</span></a>
+      </nav>
+
+      {sekme === 'pano' ? (
+        p.onay !== 'onayli' ? (
+          <div class="bos"><Ikon ad="kilit" boyut={36} /><p class="soluk">Onaylandıktan sonra bölgendeki açık talepler burada listelenecek.</p></div>
+        ) : talepler.length === 0 ? (
+          <div class="bos">
+            <Ikon ad="aski" boyut={36} />
+            <h2>Şu an bölgende açık talep yok</h2>
+            <p class="soluk">{ilceSayisi} ilçede çalışıyorsun. Daha çok talep görmek için profilinden bölge ekleyebilirsin.</p>
+            <a class="dugme ikincil" href="/temizlikci/profil">Bölgelerimi düzenle</a>
+          </div>
+        ) : (
+          <div class="izgara aski-izgara">
+            {talepler.map((t) => (
+              <TalepKarti talep={t} href={`/temizlikci/talep/${t.id}`} gorunum="temizlikci" ek={t.benim_teklif ? `Teklifin: ${tlYaz(t.benim_teklif)}` : `${t.oda_sayisi} oda · ${t.metrekare} m²`} />
+            ))}
+          </div>
+        )
+      ) : isler.length === 0 ? (
+        <div class="bos"><Ikon ad="liste" boyut={36} /><h2>Henüz işin yok</h2><p class="soluk">Bir müşteri teklifini seçtiğinde iş buraya düşer.</p></div>
+      ) : (
+        <div class="izgara aski-izgara">
+          {isler.map((t) => <TalepKarti talep={t} href={`/temizlikci/talep/${t.id}`} gorunum="temizlikci" />)}
+        </div>
+      )}
+    </div>
+
+    <aside class="yigin">
+      <section class="kart yigin">
+        <div class="satir ara"><h2>Kazancın</h2><a class="kucuk" href="/temizlikci/kazanc">Ayrıntı</a></div>
+        <dl class="kazanc">
+          <div><dt>Hak ettiğin</dt><dd>{tlYaz(kazanc.odenen)}</dd></div>
+          <div><dt>Aktarılacak</dt><dd>{tlYaz(kazanc.aktarilacak)}</dd></div>
+          <div><dt>Emanette, onay bekleyen</dt><dd>{tlYaz(kazanc.bekleyen)}</dd></div>
+        </dl>
+        {!p.iban && kazanc.odenen > 0 && <p class="kucuk"><Ikon ad="banka" boyut={16} /> <a href="/temizlikci/kazanc">IBAN'ını ekle</a>, ödemen aktarılabilsin.</p>}
+      </section>
+      <a class="kart yigin kisayol" href="/temizlikci/takvim">
+        <span class="satir"><Ikon ad="simsek" boyut={20} /><strong>Anında rezervasyon {p.anlik ? 'açık' : 'kapalı'}</strong></span>
+        <span class="soluk kucuk">{p.anlik ? 'Müsait saatlerinde müşteriler seni teklif beklemeden ayırabiliyor.' : 'Açarsan müşteriler müsait saatlerinde seni hemen ayırabilir.'}</span>
+      </a>
+      <section class="kart yigin">
+        <div class="satir ara"><h2>Profilin</h2><a class="kucuk" href="/temizlikci/profil">Düzenle</a></div>
+        <Yildiz ortalama={p.ortalama} sayi={p.puan_sayisi} />
+        <p class="soluk kucuk">{p.is_sayisi} tamamlanan iş · {ilceSayisi} ilçe · saatlik {tlYaz(p.saat_ucreti)}</p>
+        {p.onay === 'onayli' && <a class="kucuk" href={`/temizlikciler/${k.id}`}>Müşterilerin gördüğü sayfan</a>}
+      </section>
+    </aside>
+  </div>
+</Duzen>
+<style>
+  .aski-izgara { row-gap: 24px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); }
+  .kazanc { display: grid; gap: 12px; margin: 0; }
+  .kazanc > div { display: flex; justify-content: space-between; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; }
+  .kazanc dt { color: var(--yazi-soluk); font-size: 0.9375rem; }
+  .kazanc dd { margin: 0; font-family: var(--baslik); font-stretch: 112%; font-weight: 800; font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+  .kazanc > div:first-child dd { color: var(--yesil); }
+  .bag-kutu { text-decoration: none; }
+  .bag-kutu:hover strong { text-decoration: underline; }
+  .kisayol { gap: 6px; }
+  .kisayol :global(svg) { color: var(--vurgu-koyu); }
+</style>

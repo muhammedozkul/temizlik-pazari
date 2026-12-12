@@ -1,0 +1,27 @@
+---
+// Form hatasının özeti sayfanın üstünde her zaman görünür; hata belli bir alana aitse
+// "Alana git" bağlantısı o alanı odaklar (alanın kendi altında da ayrıca yazılır).
+import Ikon from './Ikon.astro';
+import type { FormSonucu } from '../lib/form.ts';
+interface Props { sonuc: FormSonucu; alanlar?: string[] }
+const { sonuc } = Astro.props;
+---
+{sonuc && (
+  <div class="kutu hata" role="alert" tabindex="-1" data-form-hatasi>
+    <Ikon ad="uyari" />
+    <div>{sonuc.hata} {sonuc.alan && <a href={`#${sonuc.alan}`} data-alana-git={sonuc.alan}>Alana git</a>}</div>
+  </div>
+)}
+<script>
+  // Hata kutusuna kaydır; bağlantı alanı odaklar (alanın kimliği yoksa adıyla bulunur).
+  const kutu = document.querySelector<HTMLElement>('[data-form-hatasi]');
+  kutu?.focus({ preventScroll: false });
+  document.querySelectorAll<HTMLAnchorElement>('[data-alana-git]').forEach((a) => a.addEventListener('click', (e) => {
+    const ad = a.dataset.alanaGit!;
+    const hedef = document.getElementById(ad) ?? document.querySelector<HTMLElement>(`[name="${ad}"]`);
+    if (!hedef) return;
+    e.preventDefault();
+    hedef.scrollIntoView({ block: 'center' });
+    hedef.focus({ preventScroll: true });
+  }));
+</script>

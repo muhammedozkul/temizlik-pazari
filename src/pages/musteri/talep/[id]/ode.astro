@@ -1,0 +1,71 @@
+---
+// Ödeme adımı. Bu sürümde gerçek ödeme sağlayıcısı yok: "test ödemesi" kaydı açılır, para emanette sayılır.
+// Kart bilgisi hiçbir zaman bu sunucuya girmez; yayında ödeme sağlayıcısının kendi ödeme formu kullanılmalı.
+import Duzen from '../../../../layouts/Duzen.astro';
+import FormHatasi from '../../../../components/FormHatasi.astro';
+import Ikon from '../../../../components/Ikon.astro';
+import Yildiz from '../../../../components/Yildiz.astro';
+import { formIsle, kimlik } from '../../../../lib/form.ts';
+import { HIZMETLER } from '../../../../lib/ortak.ts';
+import { komisyonBinde, musterininTalebi, talepTeklifleri, teklifKabulVeOde } from '../../../../lib/pazar.ts';
+import { tlYaz } from '../../../../lib/para.ts';
+import { tarihYaz } from '../../../../lib/zaman.ts';
+
+const k = Astro.locals.kullanici!;
+let talep;
+try {
+  talep = musterininTalebi(k.id, kimlik(Astro.params.id));
+} catch {
+  return new Response(null, { status: 404 });
+}
+const yol = `/musteri/talep/${talep.id}`;
+if (talep.durum !== 'acik') return Astro.redirect(yol);
+const teklifId = Number(Astro.url.searchParams.get('teklif'));
+const teklif = talepTeklifleri(talep.id).find((x) => x.id === teklifId && x.durum === 'bekliyor');
+if (!teklif) return Astro.redirect(yol);
+
+const sonuc = await formIsle(Astro, () => {
+  const odeme = teklifKabulVeOde(k.id, teklif.id);
+  return { git: yol, mesaj: `Ödeme alındı (${odeme.referans}). ${teklif.temizlikci_ad} işine atandı; iletişim bilgileri artık görünür.` };
+});
+if (sonuc instanceof Response) return sonuc;
+---
+<Duzen baslik="Ödeme">
+  <a class="geri-bag" href={yol}><Ikon ad="geri" boyut={18} /> Tekliflere dön</a>
+  <h1>Ödemeyi onayla</h1>
+  <FormHatasi sonuc={sonuc} />
+  <div class="iki-sutun">
+    <section class="kart yigin">
+      <h2>Özet</h2>
+      <dl class="ozet">
+        <div><dt>Hizmet</dt><dd>{HIZMETLER[talep.hizmet].ad}, {talep.ilce}</dd></div>
+        <div><dt>Zaman</dt><dd>{tarihYaz(talep.baslangic)} · {talep.sure_saat} saat</dd></div>
+        <div><dt>Temizlikçi</dt><dd>{teklif.temizlikci_ad} <Yildiz ortalama={teklif.ortalama} sayi={teklif.puan_sayisi} kucuk /></dd></div>
+        <div class="toplam"><dt>Ödenecek</dt><dd>{tlYaz(teklif.tutar)}</dd></div>
+      </dl>
+      <div class="kutu bilgi">
+        <Ikon ad="kalkan" />
+        <div>Ödemen <strong>emanette</strong> tutulur. İş bitip sen onaylayana kadar temizlikçiye geçmez. Başlangıca 24 saatten fazla varken iptal edersen tamamı iade edilir.</div>
+      </div>
+    </section>
+    <section class="kart yigin">
+      <h2>Ödeme</h2>
+      <div class="kutu dikkat">
+        <Ikon ad="uyari" />
+        <div><strong>Test modu.</strong> Bu sürümde gerçek kart çekimi yok; düğmeye basınca ödeme alınmış gibi kayıt açılır. Kart bilgisi istenmez.</div>
+      </div>
+      <form method="post">
+        <button class="dugme tam" type="submit"><Ikon ad="kilit" boyut={18} /> {tlYaz(teklif.tutar)} test ödemesi yap</button>
+      </form>
+      <p class="soluk kucuk">Platform payı (%{(komisyonBinde() / 10).toLocaleString('tr-TR')}) temizlikçinin kazancından düşülür; sana ek ücret yansımaz.</p>
+    </section>
+  </div>
+</Duzen>
+<style>
+  .ozet { display: grid; gap: 12px; margin: 0; }
+  .ozet > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--cizgi); }
+  .ozet dt { color: var(--yazi-soluk); }
+  .ozet dd { margin: 0; font-weight: 600; text-align: right; display: flex; flex-wrap: wrap; gap: 4px 8px; justify-content: flex-end; min-width: 0; overflow-wrap: break-word; }
+  .ozet .toplam { border: 0; padding: 0; }
+  .ozet .toplam dd { font-family: var(--baslik); font-stretch: 112%; font-size: 1.5rem; }
+</style>

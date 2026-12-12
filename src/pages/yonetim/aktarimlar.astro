@@ -1,0 +1,82 @@
+---
+import Duzen from '../../layouts/Duzen.astro';
+import FormHatasi from '../../components/FormHatasi.astro';
+import Ikon from '../../components/Ikon.astro';
+import { formIsle, kimlik } from '../../lib/form.ts';
+import { aktarimBekleyenler, aktarimKaydet, ibanYaz, sonAktarimlar } from '../../lib/hakedis.ts';
+import { tlYaz } from '../../lib/para.ts';
+import { tarihYaz } from '../../lib/zaman.ts';
+
+const k = Astro.locals.kullanici!;
+const sonuc = await formIsle(Astro, (f) => {
+  aktarimKaydet(k.id, kimlik(f.metin('temizlikci')), Number(f.metin('tutar', 15)), f.metin('referans', 60));
+  return { git: '/yonetim/aktarimlar', mesaj: 'Aktarım kaydedildi; temizlikçiye bildirim gitti.' };
+});
+if (sonuc instanceof Response) return sonuc;
+const bekleyenler = aktarimBekleyenler();
+const gecmis = sonAktarimlar();
+const toplam = bekleyenler.reduce((t, b) => t + b.tutar, 0);
+---
+<Duzen baslik="Aktarımlar">
+  <div class="yigin">
+    <h1>Temizlikçi aktarımları</h1>
+    <p class="soluk">Onaylanan işlerin net tutarı burada birikir. Bankadan EFT/FAST ile gönderdikten sonra kaydet; o ana kadarki hak edişler bu aktarıma bağlanır ve bir daha listelenmez. Şu an toplam <strong>{tlYaz(toplam)}</strong> aktarılacak.</p>
+  </div>
+  <FormHatasi sonuc={sonuc} />
+  {bekleyenler.length === 0 ? (
+    <div class="bos"><Ikon ad="banka" boyut={36} /><h2>Aktarılacak tutar yok</h2><p class="soluk">Bütün hak edişler gönderilmiş.</p></div>
+  ) : (
+    <ul class="bekleyenler">
+      {bekleyenler.map((b) => (
+        <li class="kart yigin">
+          <div class="satir ara">
+            <h2>{b.ad}</h2>
+            <strong class="tutar">{tlYaz(b.tutar)}</strong>
+          </div>
+          <p class="soluk kucuk">{b.adet} hak ediş · en eskisi {tarihYaz(b.en_eski, true)}</p>
+          {b.iban ? (
+            <>
+              <dl class="bilgi-liste">
+                <div><dt>IBAN</dt><dd class="iban">{ibanYaz(b.iban)}</dd></div>
+                <div><dt>Alıcı</dt><dd>{b.hesap_sahibi}</dd></div>
+              </dl>
+              <form method="post" class="satir">
+                <input type="hidden" name="temizlikci" value={b.id} />
+                <input type="hidden" name="tutar" value={b.tutar} />
+                <label class="gizli" for={`ref-${b.id}`}>Banka referansı</label>
+                <input id={`ref-${b.id}`} name="referans" placeholder="Banka referansı (isteğe bağlı)" maxlength="60" />
+                <button class="dugme yesil kucuk" type="submit"><Ikon ad="onay" boyut={16} /> Gönderdim, kaydet</button>
+              </form>
+            </>
+          ) : (
+            <div class="kutu dikkat"><Ikon ad="uyari" /><div>IBAN girilmemiş. Temizlikçiye “Kazancım” sayfasından IBAN eklemesini söyle.</div></div>
+          )}
+        </li>
+      ))}
+    </ul>
+  )}
+
+  <section class="yigin">
+    <h2>Son aktarımlar</h2>
+    {gecmis.length === 0 ? <p class="soluk">Henüz kayıt yok.</p> : (
+      <div class="tablo-kap">
+        <table>
+          <thead><tr><th>Temizlikçi</th><th>Tarih</th><th>Referans</th><th class="sayi">İş</th><th class="sayi">Tutar</th></tr></thead>
+          <tbody>
+            {gecmis.map((a) => (
+              <tr><td>{a.ad}</td><td class="kucuk">{tarihYaz(a.tarih, true)}</td><td class="kucuk">{a.referans}</td><td class="sayi">{a.adet}</td><td class="sayi">{tlYaz(a.tutar)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+</Duzen>
+<style>
+  .bekleyenler { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+  .bekleyenler h2 { font-size: 1.25rem; overflow-wrap: break-word; min-width: 0; }
+  .tutar { font-family: var(--baslik); font-stretch: 118%; font-size: 1.5rem; white-space: nowrap; color: var(--yesil); }
+  .iban { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .bilgi-liste dt { min-width: 48px; font-size: 0.875rem; }
+  form input { flex: 1 1 180px; min-width: 0; }
+</style>

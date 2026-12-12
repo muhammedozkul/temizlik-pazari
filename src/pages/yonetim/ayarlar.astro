@@ -1,0 +1,47 @@
+---
+import Duzen from '../../layouts/Duzen.astro';
+import Alan from '../../components/Alan.astro';
+import FormHatasi from '../../components/FormHatasi.astro';
+import { formIsle } from '../../lib/form.ts';
+import { gecIptalYuzde, komisyonBinde } from '../../lib/pazar.ts';
+import { gecIptalAyarla, komisyonAyarla } from '../../lib/yonetim.ts';
+import { KURAL } from '../../lib/ortak.ts';
+import { alanHatasi } from '../../lib/yardimci.ts';
+
+const sonuc = await formIsle(Astro, (f) => {
+  if (f.metin('islem') === 'gec') {
+    const y = gecIptalAyarla(f.metin('gec_iptal', 10));
+    return { git: '/yonetim/ayarlar', mesaj: `Geç iptal ücreti %${y} oldu.` };
+  }
+  const binde = komisyonAyarla(f.metin('komisyon', 10));
+  return { git: '/yonetim/ayarlar', mesaj: `Komisyon %${(binde / 10).toLocaleString('tr-TR')} oldu. Yeni ödemelerde geçerli.` };
+});
+if (sonuc instanceof Response) return sonuc;
+const simdiki = (komisyonBinde() / 10).toLocaleString('tr-TR');
+---
+<Duzen baslik="Ayarlar">
+  <h1>Ayarlar</h1>
+  <section class="kart yigin dar">
+    <h2>Platform komisyonu</h2>
+    <p class="soluk">Temizlikçinin kazancından düşülen pay. Değişiklik yalnız bundan sonraki ödemelere uygulanır; emanetteki ödemelerin oranı ödeme anında sabitlenmiştir.</p>
+    <FormHatasi sonuc={sonuc} alanlar={['komisyon', 'gec_iptal']} />
+    <form method="post" class="yigin">
+      <Alan ad="komisyon" etiket="Komisyon oranı (%)" ipucu="0 ile 40 arası; ondalık için virgül kullan (ör. 12,5)." hata={alanHatasi(sonuc, 'komisyon')}>
+        <input id="komisyon" name="komisyon" inputmode="decimal" required value={sonuc?.eski.komisyon ?? simdiki} />
+      </Alan>
+      <button class="dugme" type="submit">Oranı kaydet</button>
+    </form>
+  </section>
+  <section class="kart yigin dar">
+    <h2>Geç iptal ücreti</h2>
+    <p class="soluk">Müşteri atanmış bir işi başlangıca {KURAL.ucretsizIptalSaat} saatten az kala iptal ederse tutarın bu yüzdesi temizlikçinin zararını karşılamak için kesilir (komisyon bu ücretin üzerinden alınır), kalanı iade edilir.</p>
+    <form method="post" class="yigin">
+      <input type="hidden" name="islem" value="gec" />
+      <Alan ad="gec_iptal" etiket="Geç iptal ücreti (%)" ipucu="0 ile 100 arası tam sayı. 0 yazarsan son anda iptal de ücretsiz olur." hata={alanHatasi(sonuc, 'gec_iptal')}>
+        <input id="gec_iptal" name="gec_iptal" type="number" inputmode="numeric" min="0" max="100" required value={sonuc?.eski.gec_iptal ?? String(gecIptalYuzde())} />
+      </Alan>
+      <button class="dugme" type="submit">Kaydet</button>
+    </form>
+  </section>
+</Duzen>
+<style>.dar { max-width: 560px; }</style>

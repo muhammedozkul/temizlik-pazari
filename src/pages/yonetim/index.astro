@@ -1,0 +1,76 @@
+---
+import Duzen from '../../layouts/Duzen.astro';
+import Durum from '../../components/Durum.astro';
+import Ikon from '../../components/Ikon.astro';
+import { HIZMETLER } from '../../lib/ortak.ts';
+import { komisyonBinde } from '../../lib/pazar.ts';
+import { tlYaz } from '../../lib/para.ts';
+import { kasaOzeti, sayilar, yonetimTalepleri } from '../../lib/yonetim.ts';
+import { tek } from '../../lib/db.ts';
+import { tarihYaz } from '../../lib/zaman.ts';
+
+const kasa = kasaOzeti();
+const s = sayilar();
+const sonTalepler = yonetimTalepleri('hepsi', 8);
+const isaretli = tek<{ n: number }>('SELECT COUNT(*) AS n FROM sohbetler WHERE isaretli = 1')!.n;
+---
+<Duzen baslik="Yönetim">
+  <div class="yigin">
+    <h1>Özet</h1>
+    <p class="soluk">Platformun kasası ve bekleyen işler. Komisyon oranı şu an %{(komisyonBinde() / 10).toLocaleString('tr-TR')}.</p>
+  </div>
+
+  {(s.bekleyen_onay > 0 || s.sorunlu > 0 || isaretli > 0) && (
+    <div class="yapilacak">
+      {s.bekleyen_onay > 0 && <a class="kutu dikkat" href="/yonetim/temizlikciler?onay=bekliyor"><Ikon ad="kalkan" /><div><strong>{s.bekleyen_onay} temizlikçi onay bekliyor.</strong> Profillerini incele.</div></a>}
+      {s.sorunlu > 0 && <a class="kutu hata" href="/yonetim/talepler?durum=sorunlu"><Ikon ad="uyari" /><div><strong>{s.sorunlu} işte sorun bildirildi.</strong> Ödeme kararını ver.</div></a>}
+      {isaretli > 0 && <a class="kutu dikkat" href="/yonetim/sohbetler"><Ikon ad="bayrak" /><div><strong>{isaretli} sohbette iletişim bilgisi paylaşma denemesi.</strong> İncele.</div></a>}
+    </div>
+  )}
+
+  <section class="kasa kart" aria-labelledby="kasa-baslik">
+    <h2 id="kasa-baslik">Kasa</h2>
+    <dl>
+      <div class="vurgulu"><dt>Komisyon geliri</dt><dd>{tlYaz(kasa.komisyon)}</dd></div>
+      <div><dt>Emanette bekleyen</dt><dd>{tlYaz(kasa.emanette)}</dd></div>
+      <div><dt>Temizlikçilere aktarılacak</dt><dd><a href="/yonetim/aktarimlar">{tlYaz(kasa.aktarilacak)}</a></dd></div>
+      <div><dt>Bankaya aktarılan</dt><dd>{tlYaz(kasa.aktarilan)}</dd></div>
+      <div><dt>İade edilen</dt><dd>{tlYaz(kasa.iade)}</dd></div>
+      <div><dt>Geç iptal ücretleri</dt><dd>{tlYaz(kasa.gec_iptal)}</dd></div>
+    </dl>
+    <p class="soluk kucuk">{kasa.islem} ödeme · {s.acik} süren talep · {s.temizlikci} temizlikçi · {s.musteri} müşteri</p>
+  </section>
+
+  <section class="yigin" aria-labelledby="son-baslik">
+    <div class="satir ara"><h2 id="son-baslik">Son hareketler</h2><a href="/yonetim/talepler">Tüm talepler</a></div>
+    {sonTalepler.length === 0 ? <p class="soluk">Henüz talep yok.</p> : (
+      <div class="tablo-kap">
+        <table>
+          <thead><tr><th>Talep</th><th>Müşteri</th><th>Temizlikçi</th><th>Durum</th><th class="sayi">Tutar</th></tr></thead>
+          <tbody>
+            {sonTalepler.map((t) => (
+              <tr>
+                <td><strong>{HIZMETLER[t.hizmet].ad}</strong><br /><span class="soluk kucuk">{t.ilce} · {tarihYaz(t.baslangic, true)}</span></td>
+                <td>{t.musteri_ad}</td>
+                <td>{t.temizlikci_ad ?? <span class="soluk">—</span>}</td>
+                <td><Durum durum={t.durum} gorunum="yonetim" /></td>
+                <td class="sayi">{t.tutar !== null ? tlYaz(t.tutar) : '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+</Duzen>
+<style>
+  .yapilacak { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); }
+  .yapilacak a { text-decoration: none; }
+  .yapilacak a:hover strong { text-decoration: underline; }
+  .kasa { display: flex; flex-direction: column; gap: 16px; }
+  .kasa dl { margin: 0; display: grid; gap: 16px 24px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
+  .kasa dt { font-size: 0.875rem; color: var(--yazi-soluk); }
+  .kasa dd { margin: 0; font-family: var(--baslik); font-stretch: 112%; font-weight: 800; font-size: 1.375rem; font-variant-numeric: tabular-nums; }
+  .kasa .vurgulu dd { color: var(--yesil); }
+  .kasa dd a { color: inherit; }
+</style>

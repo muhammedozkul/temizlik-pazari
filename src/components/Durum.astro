@@ -1,0 +1,11 @@
+---
+import { TALEP_DURUMLARI, type TalepDurumu } from '../lib/ortak.ts';
+interface Props { durum: TalepDurumu; gorunum?: 'musteri' | 'temizlikci' | 'yonetim' }
+const { durum, gorunum = 'musteri' } = Astro.props;
+const d = TALEP_DURUMLARI[durum];
+// Aynı durum her taraf için farklı söylenir: müşterinin onayını bekleyen iş, temizlikçi için "onay bekleniyor".
+const ad = gorunum === 'temizlikci' && durum === 'tamamlandi' ? 'Müşteri onayı bekleniyor'
+  : gorunum === 'temizlikci' && durum === 'atandi' ? 'Sana atandı'
+  : gorunum === 'yonetim' && durum === 'tamamlandi' ? 'Müşteri onayında' : d.ad;
+---
+<span class:list={['rozet', d.ton]}>{ad}</span>

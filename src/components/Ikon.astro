@@ -1,0 +1,19 @@
+---
+import { IKONLAR, type IkonAdi } from '../lib/ikonlar.ts';
+interface Props { ad: IkonAdi; boyut?: number; etiket?: string; class?: string }
+const { ad, boyut = 20, etiket, class: sinif } = Astro.props;
+---
+<svg
+  class={sinif}
+  width={boyut}
+  height={boyut}
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.75"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  role={etiket ? 'img' : undefined}
+  aria-label={etiket}
+  aria-hidden={etiket ? undefined : 'true'}
+  focusable="false"><path d={IKONLAR[ad]} /></svg>
