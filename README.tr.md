@@ -1,9 +1,13 @@
+[English](README.md) · **Türkçe**
+
 # Pırıl · temizlik pazar yeri
 
 Evini ya da ofisini temizletmek isteyenlerle temizlikçileri buluşturan aracı platform.
 Müşteri talebini "kapıya asar", bölgedeki onaylı temizlikçiler teklif verir, müşteri birini seçip öder.
 Ödeme iş bitip müşteri onaylayana kadar platformda **emanette** durur; onayda temizlikçiye net tutar,
 platforma komisyon geçer.
+
+<p align="center"><img src="media/ana-sayfa.png" alt="Pırıl ana sayfası: kapı askısı biçiminde temizlik talebi kartı" width="900"></p>
 
 ## Çalıştırma
 
